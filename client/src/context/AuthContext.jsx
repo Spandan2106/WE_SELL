@@ -70,12 +70,8 @@ export const AuthProvider = ({ children }) => {
 
   const notify = useCallback((message, type = "success") => {
     if (type === "error") toast.error(message);
-    else if (type === "info") {
-      toast(message, {
-        icon: "i",
-        style: { borderLeft: "4px solid var(--primary)" },
-      });
-    } else toast.success(message);
+    else if (type === "info") toast(message);
+    else toast.success(message);
   }, []);
 
   return (

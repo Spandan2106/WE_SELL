@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { STORE_CATEGORIES } from "../utils/productImages";
 import ThemeToggle from "./ThemeToggle";
+import NotificationBell from "./NotificationBell";
 import {
   SearchIcon,
   CartIcon,
@@ -206,6 +207,7 @@ export default function Navbar() {
 
           <div className="nav-actions">
             <ThemeToggle />
+            <NotificationBell />
 
             {user && (
               <Link

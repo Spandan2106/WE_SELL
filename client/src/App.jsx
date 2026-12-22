@@ -3,7 +3,8 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { CartProvider } from "./context/CartContext";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
-import { Toaster } from "react-hot-toast";
+import { NotificationProvider } from "./context/NotificationContext";
+import AppToaster from "./components/AppToaster";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -47,30 +48,9 @@ export default function App() {
     <ThemeProvider>
       <CartProvider>
         <AuthProvider>
-          <Toaster
-            position="top-center"
-            reverseOrder={false}
-            toastOptions={{
-              duration: 3200,
-              style: {
-                background: "var(--bg-surface)",
-                color: "var(--text-main)",
-                border: "1px solid var(--border)",
-                boxShadow: "var(--shadow)",
-                borderRadius: "8px",
-                padding: "11px 15px",
-                fontSize: "0.9rem",
-                maxWidth: "420px",
-              },
-              success: {
-                iconTheme: { primary: "#15803d", secondary: "#fff" },
-              },
-              error: {
-                iconTheme: { primary: "#dc2626", secondary: "#fff" },
-              },
-            }}
-          />
-          <BrowserRouter>
+          <NotificationProvider>
+            <AppToaster />
+            <BrowserRouter>
             <Navbar />
             <RecentlyViewedTracker />
             <main className="app-main">
@@ -117,7 +97,8 @@ export default function App() {
             </main>
             <Footer />
             <CookieConsent />
-          </BrowserRouter>
+            </BrowserRouter>
+          </NotificationProvider>
         </AuthProvider>
       </CartProvider>
     </ThemeProvider>
