@@ -2,13 +2,17 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { QRCodeCanvas } from "qrcode.react";
 import { useAuth } from "../context/AuthContext";
 import AccountLayout from "../components/AccountLayout";
+import InvoiceModal from "../components/InvoiceModal";
+import { downloadInvoicePDF } from "../utils/invoiceGenerator";
 import { API_URL, formatINR } from "../config/api";
-import { DownloadIcon, WalletIcon } from "../components/ui/Icons";
+import { DownloadIcon, EyeIcon, WalletIcon } from "../components/ui/Icons";
 
 export default function WalletHistory() {
   const [view, setView] = useState("orders");
+  const [previewOrder, setPreviewOrder] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -57,48 +61,14 @@ export default function WalletHistory() {
     fetchHistory();
   }, [page, startDate, endDate, paymentMethod]);
 
-  const handleDownloadReceipt = (order) => {
-    const html = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Receipt - ${order._id}</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 28px; color: #0f172a; max-width: 600px; margin: 0 auto; }
-    .header { border-bottom: 1px solid #e5e7eb; padding-bottom: 14px; margin-bottom: 20px; }
-    .item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f3f4f6; }
-    .total { font-weight: bold; font-size: 18px; text-align: right; margin-top: 16px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h2>WE_SELL Payment Receipt</h2>
-    <p>Transaction ID: ${order.paymentResult?.id || "N/A"}</p>
-    <p>Date: ${new Date(order.createdAt).toLocaleString("en-IN")}</p>
-  </div>
-  <p><strong>Order ID:</strong> ${order._id}</p>
-  <p><strong>Payment Method:</strong> ${order.paymentMethod || "Wallet"}</p>
-  <h3>Items</h3>
-  ${(order.orderItems || [])
-    .map(
-      (item) =>
-        `<div class="item"><span>${item.name} (×${item.qty || 1})</span><span>${formatINR((item.price || 0) * (item.qty || 1))}</span></div>`
-    )
-    .join("")}
-  <div class="total">Total: ${formatINR(order.totalPrice || 0)}</div>
-</body>
-</html>`;
-
-    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `receipt_${order._id}.html`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success("Receipt downloaded");
+  const handleDownloadReceipt = async (order) => {
+    const toastId = toast.loading("Preparing receipt PDF...");
+    try {
+      await downloadInvoicePDF(order, user, { mode: "receipt" });
+      toast.success("Receipt downloaded", { id: toastId });
+    } catch (error) {
+      toast.error(`Failed to generate receipt: ${error.message}`, { id: toastId });
+    }
   };
 
   const handleExportCSV = () => {
@@ -340,16 +310,31 @@ export default function WalletHistory() {
                         {(order.orderItems || []).map((i) => i.name).join(", ")}
                       </div>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                      <strong className="tabular" style={{ color: "var(--danger)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <div style={{ display: "none" }}>
+                        <QRCodeCanvas
+                          id={`qr-${order._id}`}
+                          value={`${window.location.origin}/history`}
+                          size={160}
+                          level="M"
+                        />
+                      </div>
+                      <strong className="tabular" style={{ color: "var(--danger)", marginRight: "0.25rem" }}>
                         −{formatINR(order.totalPrice || 0)}
                       </strong>
+                      <button
+                        type="button"
+                        className="btn btn-dark btn-sm"
+                        onClick={() => setPreviewOrder(order)}
+                      >
+                        <EyeIcon size={13} /> View
+                      </button>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleDownloadReceipt(order)}
                       >
-                        <DownloadIcon size={13} /> Receipt
+                        <DownloadIcon size={13} /> PDF
                       </button>
                     </div>
                   </div>
@@ -381,6 +366,12 @@ export default function WalletHistory() {
           )}
         </>
       )}
+      <InvoiceModal
+        order={previewOrder}
+        user={user}
+        mode="receipt"
+        onClose={() => setPreviewOrder(null)}
+      />
     </AccountLayout>
   );
 }

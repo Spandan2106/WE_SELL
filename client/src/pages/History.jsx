@@ -2,16 +2,20 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import JSZip from "jszip";
-import { saveAs } from "file-saver";
 import { QRCodeCanvas } from "qrcode.react";
 import Skeleton from "../components/Skeleton";
 import AccountLayout from "../components/AccountLayout";
 import ConfirmModal from "../components/ConfirmModal";
+import InvoiceModal from "../components/InvoiceModal";
+import { downloadAllInvoicesZip, downloadInvoicePDF } from "../utils/invoiceGenerator";
 import { API_URL, formatINR } from "../config/api";
-import { DownloadIcon, LockIcon, PackageIcon, SearchIcon } from "../components/ui/Icons";
+import {
+  DownloadIcon,
+  EyeIcon,
+  LockIcon,
+  PackageIcon,
+  SearchIcon,
+} from "../components/ui/Icons";
 
 export default function History() {
   const [orders, setOrders] = useState([]);
@@ -21,6 +25,7 @@ export default function History() {
   const [keyword, setKeyword] = useState("");
   const [confirmState, setConfirmState] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [previewOrder, setPreviewOrder] = useState(null);
 
   let user = null;
   try {
@@ -101,103 +106,21 @@ export default function History() {
     }
   };
 
-  const generateInvoiceDoc = (order) => {
-    if (!user) throw new Error("User information missing");
-    const doc = new jsPDF();
-
-    // Safely include logo if available
+  const downloadInvoice = async (order) => {
+    const toastId = toast.loading("Preparing invoice PDF...");
     try {
-      doc.addImage("/logo.JPG", "JPEG", 14, 10, 24, 24);
-    } catch {
-      // Skip logo if image cannot be decoded in browser environment
-    }
-
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.text("WE_SELL Inc.", 195, 15, { align: "right" });
-    doc.text("123 Ecom Street, Webville", 195, 21, { align: "right" });
-    doc.text("contact@we_sell.com", 195, 27, { align: "right" });
-
-    doc.setFontSize(22);
-    doc.setFont("helvetica", "bold");
-    doc.text("INVOICE", 14, 48);
-
-    doc.setFontSize(10);
-    doc.text(`Invoice #: ${order._id}`, 14, 58);
-    doc.text(`Date: ${new Date(order.createdAt).toLocaleDateString("en-IN")}`, 14, 64);
-    doc.text(`Status: ${order.isPaid ? "Paid" : "Unpaid"}`, 14, 70);
-
-    doc.setFont("helvetica", "bold");
-    doc.text("Bill To:", 14, 80);
-    doc.setFont("helvetica", "normal");
-    doc.text(user?.name || "Customer", 14, 86);
-    doc.text(order.shippingAddress?.address || "", 14, 92);
-    doc.text(
-      `${order.shippingAddress?.city || ""}, ${order.shippingAddress?.postalCode || ""}`,
-      14,
-      98
-    );
-
-    autoTable(doc, {
-      startY: 108,
-      head: [["Item", "Qty", "Price", "Total"]],
-      body: (order.orderItems || []).map((item) => [
-        item.name,
-        item.qty || 1,
-        `INR ${Number(item.price || 0).toFixed(2)}`,
-        `INR ${(Number(item.price || 0) * (item.qty || 1)).toFixed(2)}`,
-      ]),
-      theme: "striped",
-      headStyles: { fillColor: [15, 23, 42] },
-    });
-
-    const finalY = doc.lastAutoTable.finalY || 130;
-    doc.setFontSize(12);
-    doc.setFont("helvetica", "bold");
-    doc.text(`Total: INR ${Number(order.totalPrice || 0).toFixed(2)}`, 195, finalY + 15, {
-      align: "right",
-    });
-
-    const qrCanvas = document.getElementById(`qr-${order._id}`);
-    if (qrCanvas) {
-      try {
-        const qrImage = qrCanvas.toDataURL("image/png");
-        doc.addImage(qrImage, "PNG", 170, finalY + 25, 28, 28);
-        doc.setFontSize(8);
-        doc.text("Scan to view order", 171, finalY + 57);
-      } catch {
-        // Ignore QR export error if canvas unavailable
-      }
-    }
-
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.text("Thank you for shopping with WE_SELL!", 14, doc.internal.pageSize.height - 10);
-
-    return doc;
-  };
-
-  const downloadInvoice = (order) => {
-    try {
-      const doc = generateInvoiceDoc(order);
-      doc.save(`invoice_${order._id}.pdf`);
-      toast.success("Invoice downloaded");
+      await downloadInvoicePDF(order, user, { mode: "invoice" });
+      toast.success("Invoice downloaded", { id: toastId });
     } catch (error) {
-      toast.error(`Failed to generate invoice: ${error.message}`);
+      toast.error(`Failed to generate invoice: ${error.message}`, { id: toastId });
     }
   };
 
   const handleDownloadAll = async () => {
     if (orders.length === 0) return toast.error("No orders to download");
-    const zip = new JSZip();
     const toastId = toast.loading("Generating invoices...");
     try {
-      orders.forEach((order) => {
-        const doc = generateInvoiceDoc(order);
-        zip.file(`invoice_${order._id}.pdf`, doc.output("blob"));
-      });
-      const content = await zip.generateAsync({ type: "blob" });
-      saveAs(content, "invoices.zip");
+      await downloadAllInvoicesZip(orders, user);
       toast.success("All invoices downloaded", { id: toastId });
     } catch (error) {
       toast.error(`Failed to download invoices: ${error.message}`, { id: toastId });
@@ -290,8 +213,9 @@ export default function History() {
               <div style={{ display: "none" }}>
                 <QRCodeCanvas
                   id={`qr-${order._id}`}
-                  value={`${window.location.origin}/order/${order._id}`}
-                  size={128}
+                  value={`${window.location.origin}/history`}
+                  size={160}
+                  level="M"
                 />
               </div>
 
@@ -365,10 +289,17 @@ export default function History() {
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                   <button
                     type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() => setPreviewOrder(order)}
+                  >
+                    <EyeIcon size={14} /> View Invoice
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => downloadInvoice(order)}
                   >
-                    <DownloadIcon size={14} /> Invoice
+                    <DownloadIcon size={14} /> PDF
                   </button>
                   {order.status === "Processing" && (
                     <button
@@ -453,6 +384,13 @@ export default function History() {
         loading={actionLoading}
         onConfirm={executeConfirmAction}
         onCancel={() => setConfirmState(null)}
+      />
+
+      <InvoiceModal
+        order={previewOrder}
+        user={user}
+        mode="invoice"
+        onClose={() => setPreviewOrder(null)}
       />
     </AccountLayout>
   );
