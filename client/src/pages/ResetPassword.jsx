@@ -1,68 +1,105 @@
 import React, { useState } from "react";
 import axios from "axios";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import { API_URL } from "../config/api";
+import { EyeIcon, EyeOffIcon } from "../components/ui/Icons";
 
 export default function ResetPassword() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const { resetToken } = useParams();
   const navigate = useNavigate();
 
-  const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setMessage("");
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match");
+      const msg = "Passwords do not match";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
+    setLoading(true);
     try {
-      const { data } = await axios.put(`${API_URL}/api/auth/reset-password/${resetToken}`, { password });
+      const { data } = await axios.put(`${API_URL}/api/auth/reset-password/${resetToken}`, {
+        password,
+      });
       toast.success(data.message);
-      setError("");
+      setMessage(data.message || "Password updated. Redirecting to login...");
       setTimeout(() => {
         navigate("/login");
-      }, 2000);
+      }, 1500);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Something went wrong");
-      setMessage("");
+      const msg = err.response?.data?.message || "Something went wrong";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="container" style={{ maxWidth: "400px", marginTop: "50px" }}>
-      <h2>Reset Password</h2>
-      {message && <div style={{ color: "green", marginBottom: "10px" }}>{message}</div>}
-      {error && <div style={{ color: "red", marginBottom: "10px" }}>{error}</div>}
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: "15px" }}>
-          <label>New Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
+    <div className="auth-page">
+      <div className="auth-card animate-fade-in">
+        <div className="auth-header">
+          <h1>Reset password</h1>
+          <p>Choose a new password for your WE_SELL account.</p>
         </div>
-        <div style={{ marginBottom: "15px" }}>
-          <label>Confirm New Password</label>
-          <input
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
+
+        {message && <div className="auth-alert success">{message}</div>}
+        {error && <div className="auth-alert error">{error}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="reset-password">New Password</label>
+            <div className="password-field">
+              <input
+                id="reset-password"
+                type={showPassword ? "text" : "password"}
+                placeholder="Enter new password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="reset-confirm">Confirm New Password</label>
+            <input
+              id="reset-confirm"
+              type={showPassword ? "text" : "password"}
+              placeholder="Confirm new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
+          </div>
+
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
+            {loading ? "Updating..." : "Reset Password"}
+          </button>
+        </form>
+
+        <div className="auth-footer">
+          <Link to="/login">Back to sign in</Link>
         </div>
-        <button type="submit" style={{ width: "100%", padding: "10px", background: "#007bff", color: "white", border: "none" }}>
-          Reset Password
-        </button>
-      </form>
+      </div>
     </div>
   );
 }

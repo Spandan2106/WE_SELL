@@ -1,74 +1,94 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+} from "recharts";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import AccountLayout from "../components/AccountLayout";
+import { API_URL, formatINR } from "../config/api";
+import {
+  ArrowRightIcon,
+  CloseIcon,
+  LockIcon,
+  PackageIcon,
+  SettingsIcon,
+  WalletIcon,
+} from "../components/ui/Icons";
 import "./Profile.css";
 
-/**
- * Profile component displaying user information and
- * allowing users to update their profile, view
- * order history, manage their wallet, export their
- * data, and delete their account.
- * @returns {JSX.Element} Profile component.
- */
+const CHART_COLORS = ["#1d4ed8", "#0f766e", "#b45309", "#4f46e5", "#475569"];
+
 export default function Profile() {
-  const navigate = useNavigate();
   const { clearCart } = useCart();
   const { user, logout, notify, fetchUser } = useAuth();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deactivationReason, setDeactivationReason] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
-  
   const [stats, setStats] = useState({ categoryStats: [], monthlyStats: [] });
   const prevBalance = useRef(null);
 
-  const API_URL = (import.meta.env.VITE_API_URL || "https://ecom-api-paxi.onrender.com").replace(/\/$/, "");
-
   useEffect(() => {
     fetchUser();
-    
-    // Real-time polling for updates (every 15 seconds)
     const interval = setInterval(() => {
       fetchUser();
     }, 15000);
-
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchUser]);
 
-  // Notification system for balance updates (e.g. successful orders)
   useEffect(() => {
     if (user && prevBalance.current !== null && user.walletBalance !== prevBalance.current) {
       const diff = user.walletBalance - prevBalance.current;
       if (diff !== 0) {
-        notify(`Wallet Update: ${diff > 0 ? '+' : ''}₹${diff.toFixed(2)}`, "success");
+        notify(`Wallet Update: ${diff > 0 ? "+" : ""}${formatINR(diff)}`, "success");
       }
     }
     if (user) prevBalance.current = user.walletBalance;
   }, [user, notify]);
 
   useEffect(() => {
-    const fetchUserProfile = async () => {
+    const fetchStats = async () => {
       try {
         if (!user) return;
         const token = localStorage.getItem("token");
         if (!token) return;
 
         const config = { headers: { Authorization: `Bearer ${token}` } };
-        // Fetch Stats
-        // Add timestamp to prevent caching and ensure real-time data.
         const statsRes = await axios.get(`${API_URL}/api/users/stats?t=${Date.now()}`, config);
-        setStats(statsRes.data);
+        setStats({
+          categoryStats: statsRes.data?.categoryStats || [],
+          monthlyStats: statsRes.data?.monthlyStats || [],
+        });
       } catch (error) {
-        console.error("Error fetching profile:", error);
         if (error.response && (error.response.status === 401 || error.response.status === 404)) {
-          logout(); // Handle user session expiration
+          logout();
         }
       }
     };
-    fetchUserProfile();
-  }, [user]);
+    fetchStats();
+  }, [user, logout]);
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+    const onKey = (e) => {
+      if (e.key === "Escape" && !isDeleting) {
+        setShowDeleteModal(false);
+        setDeactivationReason("");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showDeleteModal, isDeleting]);
 
   const confirmDeleteAccount = async () => {
     try {
@@ -77,16 +97,15 @@ export default function Profile() {
       const token = localStorage.getItem("token");
       if (!token) return;
 
-      const config = { 
+      const config = {
         headers: { Authorization: `Bearer ${token}` },
-        data: { reason: deactivationReason }
+        data: { reason: deactivationReason },
       };
       await axios.delete(`${API_URL}/api/users/profile`, config);
       clearCart();
       notify("Account deleted permanently.");
-      setTimeout(() => logout(), 1000); // Slight delay to ensure notification is seen
+      setTimeout(() => logout(), 800);
     } catch (error) {
-      console.error("Error deleting account:", error);
       notify(error.response?.data?.message || "Failed to delete account.", "error");
     } finally {
       setShowDeleteModal(false);
@@ -95,118 +114,195 @@ export default function Profile() {
     }
   };
 
-  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
-
-  if (!user) return <div className="container"><h2>Please login to view profile</h2></div>;
+  if (!user) {
+    return (
+      <div className="container">
+        <div className="state-card">
+          <div className="state-icon">
+            <LockIcon size={24} />
+          </div>
+          <h2>Please sign in</h2>
+          <p>Log in to view your account overview, spending analytics, and wallet.</p>
+          <Link to="/login" className="btn btn-primary">
+            Sign In
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="profile-container">
-      <div className="profile-header animate-slide-up">
-        <div className="profile-avatar-placeholder">{user.name.charAt(0).toUpperCase()}</div>
-        <div className="profile-info">
-          <h1>{user.name}</h1>
-          <p className="profile-email">{user.email}</p>
-          <div className="wallet-badge">
-            <span>Wallet Balance:</span> <strong>₹{user.walletBalance?.toFixed(2) || "0.00"}</strong>
+    <AccountLayout>
+      <div className="profile-banner">
+        <div className="profile-identity">
+          <div className="profile-avatar">
+            {(user.name || "U").charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <h1 className="profile-name">{user.name}</h1>
+            <p className="profile-email">{user.email}</p>
           </div>
         </div>
+
+        <div className="profile-wallet-card">
+          <span className="profile-wallet-label">We Sell Pay Balance</span>
+          <span className="profile-wallet-amount">
+            {formatINR(user.walletBalance || 0)}
+          </span>
+          <Link to="/wallet" className="profile-wallet-link">
+            Manage Wallet <ArrowRightIcon size={13} />
+          </Link>
+        </div>
       </div>
 
-      {/* Charts Section */}
-      <div className="profile-stats-grid animate-slide-up" style={{ animationDelay: "0.1s" }}>
-        <div className="stat-card">
-          <h3 className="chart-title">Spending by Category</h3>
-          {stats.categoryStats && stats.categoryStats.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
+      <div className="profile-stats-grid">
+        <div className="profile-chart-card">
+          <h2 className="profile-chart-title">Spending by Category</h2>
+          {stats.categoryStats.length > 0 ? (
+            <ResponsiveContainer width="100%" height={260}>
               <PieChart>
-                <Pie 
-                  data={stats.categoryStats} 
-                  cx="50%" 
-                  cy="50%" 
-                  outerRadius={80} 
-                  fill="#8884d8" 
-                  dataKey="value" 
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                <Pie
+                  data={stats.categoryStats}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={52}
+                  outerRadius={88}
+                  paddingAngle={2}
+                  dataKey="value"
                 >
                   {stats.categoryStats.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    <Cell
+                      key={`cell-${entry.name || index}`}
+                      fill={CHART_COLORS[index % CHART_COLORS.length]}
+                    />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value) => `₹${value.toFixed(2)}`} />
-                <Legend />
+                <Tooltip formatter={(value) => formatINR(Number(value || 0))} />
               </PieChart>
             </ResponsiveContainer>
-          ) : <p className="no-data">No data available</p>}
+          ) : (
+            <p className="profile-no-data">No category spending recorded yet.</p>
+          )}
         </div>
 
-        <div className="stat-card">
-          <h3 className="chart-title">Monthly Spending</h3>
+        <div className="profile-chart-card">
+          <h2 className="profile-chart-title">Monthly Spending</h2>
           {stats.monthlyStats.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
+            <ResponsiveContainer width="100%" height={260}>
               <BarChart data={stats.monthlyStats}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="amount" fill="#82ca9d" name="Amount (₹)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.25)" />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip formatter={(value) => formatINR(Number(value || 0))} />
+                <Bar dataKey="amount" fill="#1d4ed8" radius={[4, 4, 0, 0]} name="Amount" />
               </BarChart>
             </ResponsiveContainer>
-          ) : <p className="no-data">No data available</p>}
+          ) : (
+            <p className="profile-no-data">No monthly spending recorded yet.</p>
+          )}
         </div>
       </div>
 
-      <div className="action-buttons-grid animate-slide-up" style={{ animationDelay: "0.2s" }}>
-        <Link to="/update-profile">
-          <button className="action-btn btn-primary">Update Profile</button>
+      <div className="profile-actions-grid">
+        <Link to="/update-profile" className="profile-quick-card">
+          <span className="profile-quick-icon"><SettingsIcon size={18} /></span>
+          <span>Account Settings</span>
         </Link>
+        <Link to="/wallet" className="profile-quick-card">
+          <span className="profile-quick-icon"><WalletIcon size={18} /></span>
+          <span>My Wallet</span>
+        </Link>
+        <Link to="/history" className="profile-quick-card">
+          <span className="profile-quick-icon"><PackageIcon size={18} /></span>
+          <span>Order History</span>
+        </Link>
+      </div>
 
-        <Link to="/wallet">
-          <button className="action-btn btn-success">My Wallet</button>
-        </Link>
-
-        <Link to="/history">
-          <button className="action-btn btn-info">View Order History</button>
-        </Link>
-        
-        <button 
-          onClick={() => setShowDeleteModal(true)} 
-          className="action-btn btn-danger"
+      <section className="profile-danger-zone">
+        <div>
+          <h3>Delete Account</h3>
+          <p>Permanently remove your profile, order history, and saved wallet data.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-danger-outline btn-sm"
+          onClick={() => setShowDeleteModal(true)}
         >
           Delete Account
         </button>
-      </div>
+      </section>
 
       {showDeleteModal && (
-        <div className="modal-overlay">
-          <div className="modal-box">
-            <h3 className="modal-title-danger">Delete Account?</h3>
-            <p>Are you sure you want to permanently delete your account? All your data, including order history, will be lost forever. This action cannot be undone.</p>
-            
-            <div className="modal-survey">
-              <label htmlFor="deactivation-reason">Please tell us why you are leaving (Optional):</label>
-              <select 
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!isDeleting) {
+              setShowDeleteModal(false);
+              setDeactivationReason("");
+            }
+          }}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title danger">Delete Account?</h3>
+              <button
+                type="button"
+                className="modal-close"
+                disabled={isDeleting}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeactivationReason("");
+                }}
+                aria-label="Close modal"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <p style={{ fontSize: "0.92rem", color: "var(--text-secondary)" }}>
+              Are you sure you want to permanently delete your account? All your data, including
+              order history, will be lost forever. This action cannot be undone.
+            </p>
+            <div className="form-group" style={{ marginTop: "1rem" }}>
+              <label htmlFor="deactivation-reason">Reason for leaving (optional)</label>
+              <select
                 id="deactivation-reason"
-                className="modal-select"
                 value={deactivationReason}
                 onChange={(e) => setDeactivationReason(e.target.value)}
               >
-                <option value="">Select a reason (Optional)</option>
-                <option value="unused">I don't use this anymore</option>
+                <option value="">Select a reason</option>
+                <option value="unused">I don&apos;t use this anymore</option>
                 <option value="expensive">Too expensive</option>
                 <option value="privacy">Privacy concerns</option>
                 <option value="alternative">Found a better alternative</option>
                 <option value="other">Other</option>
               </select>
             </div>
-
             <div className="modal-actions">
-              <button onClick={() => { setShowDeleteModal(false); setDeactivationReason(""); }} className="modal-btn btn-secondary">Cancel</button>
-              <button onClick={confirmDeleteAccount} disabled={isDeleting} className="modal-btn btn-danger">{isDeleting ? "Deleting..." : "Yes, Delete"}</button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isDeleting}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeactivationReason("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={isDeleting}
+                onClick={confirmDeleteAccount}
+              >
+                {isDeleting ? "Deleting..." : "Yes, Delete"}
+              </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </AccountLayout>
   );
 }

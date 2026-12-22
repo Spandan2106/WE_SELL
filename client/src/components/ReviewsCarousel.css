@@ -1,0 +1,286 @@
+.reviews-carousel-wrap {
+  width: 100%;
+  outline: none;
+}
+
+.reviews-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.reviews-heading-group h2 {
+  margin: 0 0 0.25rem;
+}
+
+.reviews-heading-group p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.reviews-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reviews-counter {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.25rem;
+}
+
+.reviews-icon-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.reviews-icon-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.reviews-playback-btn {
+  height: 38px;
+  padding: 0 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+}
+
+.reviews-playback-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.reviews-viewport {
+  overflow: hidden;
+  width: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  padding: 0.35rem 0 0.65rem;
+}
+
+.reviews-track {
+  display: flex;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.reviews-slide {
+  flex: 0 0 var(--slide-basis, 33.3333%);
+  padding: 0 0.625rem;
+  box-sizing: border-box;
+}
+
+.reviews-card {
+  width: 100%;
+  height: 100%;
+  min-height: 215px;
+  text-align: left;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+  white-space: normal;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.24s ease,
+    box-shadow 0.24s ease,
+    opacity 0.24s ease;
+}
+
+.reviews-card:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.reviews-card.is-active {
+  border-color: var(--primary);
+  box-shadow: 0 10px 26px rgba(29, 78, 216, 0.12);
+}
+
+body.dark-mode .reviews-card.is-active {
+  border-color: #60a5fa;
+  box-shadow: 0 10px 28px rgba(59, 130, 246, 0.2);
+}
+
+.reviews-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.reviews-stars {
+  display: inline-flex;
+  gap: 0.14rem;
+  color: #d97706;
+}
+
+.reviews-state-text {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.reviews-quote {
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0;
+  flex: 1;
+}
+
+.reviews-author-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.reviews-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.reviews-author-meta strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.reviews-author-meta span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* Focused spotlight banner shown when a user clicks/touches a review */
+.reviews-spotlight {
+  margin-top: 1.1rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--primary-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  animation: fadeIn 0.2s ease;
+}
+
+.reviews-spotlight-body {
+  flex: 1;
+  min-width: 240px;
+}
+
+.reviews-spotlight-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.reviews-spotlight-quote {
+  font-size: 1.02rem;
+  font-weight: 500;
+  color: var(--text-main);
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* Dots */
+.reviews-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 1.15rem;
+}
+
+.reviews-dot {
+  width: 26px;
+  height: 5px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.reviews-dot:hover:not(:disabled) {
+  background: var(--text-muted);
+}
+
+.reviews-dot.active {
+  background: var(--primary);
+  transform: scaleX(1.2);
+}
+
+.reviews-hint {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 0.6rem 0 0;
+}
+
+@media (max-width: 1024px) {
+  .reviews-slide {
+    --slide-basis: 50%;
+  }
+}
+
+@media (max-width: 680px) {
+  .reviews-slide {
+    --slide-basis: 100%;
+    padding: 0 0.25rem;
+  }
+  .reviews-controls-bar {
+    align-items: flex-start;
+  }
+}

@@ -1,209 +1,293 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
-import { useCart } from "../context/CartContext";
-import "../App.css";
+import { API_URL } from "../config/api";
+import { STORE_CATEGORIES } from "../utils/productImages";
+import ProductCard from "../components/ProductCard";
+import { ProductCardSkeleton } from "../components/Skeleton";
+import ReviewsCarousel from "../components/ReviewsCarousel";
+import {
+  ArrowRightIcon,
+  TruckIcon,
+  ShieldIcon,
+  RefreshIcon,
+} from "../components/ui/Icons";
 import "./Home.css";
 
+const FEATURED_CATEGORIES = STORE_CATEGORIES.slice(0, 8);
+
+const TESTIMONIALS = [
+  { name: "John Doe", text: "Amazing service! The products are top notch and delivery was super fast.", role: "Verified Buyer" },
+  { name: "Jane Smith", text: "I love the variety of items available. Will definitely shop here again.", role: "Fashion Enthusiast" },
+  { name: "Mike Johnson", text: "Customer support was very helpful when I had a question about my order.", role: "Tech Enthusiast" },
+  { name: "Emily Davis", text: "Great prices and quality products. Highly recommend WE_SELL.com!", role: "Home Decor Lover" },
+  { name: "Sophia Brown", text: "I was impressed by the user-friendly website and the secure payment options.", role: "Frequent Shopper" },
+  { name: "Liam Miller", text: "The recently viewed products feature helped me find what I was looking for quickly.", role: "Bargain Hunter" },
+];
+
 export default function Home() {
-  const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { addToCart } = useCart();
-
-  const API_URL = (import.meta.env.VITE_API_URL || "https://ecom-api-paxi.onrender.com").replace(/\/$/, "");
+  const [recentIds, setRecentIds] = useState([]);
 
   useEffect(() => {
-    const fetchFeatured = async () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("recentlyViewed") || "[]");
+      if (Array.isArray(saved)) setRecentIds(saved);
+    } catch {
+      setRecentIds([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    const fetchProducts = async () => {
       try {
         setLoading(true);
         setError(null);
         const res = await axios.get(`${API_URL}/api/products`);
-        const allProducts = Array.isArray(res.data) ? res.data : [];
-        const shuffled = allProducts.sort(() => 0.5 - Math.random());
-        setFeaturedProducts(shuffled.slice(0, 3));
+        setProducts(Array.isArray(res.data) ? res.data : []);
       } catch (err) {
-        console.error("Error fetching featured products:", err);
-        setError("Failed to load products.");
+        console.error("Error fetching products:", err);
+        setError("Unable to load products right now. Please try again.");
       } finally {
         setLoading(false);
       }
     };
-    fetchFeatured();
+    fetchProducts();
   }, []);
 
-  const categories = [
-    { name: "Electronics", img: "https://t4.ftcdn.net/jpg/03/64/41/07/360_F_364410756_Ev3WoDfNyxO9c9n4tYIsU5YBQWAP3UF8.jpg" },
-    { name: "Fashion", img: "https://fashionista.com/.image/t_share/MTYxNDYwODAyNzMyMTcyNjMx/paris-fashion-week-mens-street-style-fall-2019.jpg" },
-    { name: "Home & Living", img: "https://images.unsplash.com/photo-1484101403633-562f891dc89a?auto=format&fit=crop&w=600&q=80" },
-    { name: "Sports", img: "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=600&q=80" },
-    { name: "Books", img: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=600&q=80" },
-    { name: "Toys", img: "https://img.freepik.com/premium-photo/toys-collection-teddy-bear-wooden-desk-room_488220-2154.jpg?semt=ais_hybrid&w=740&q=80" },
-    { name: "Beauty", img: "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=600&q=80" },
-    { name: "Automotive", img: "https://images.unsplash.com/photo-1502877338535-766e1452684a?auto=format&fit=crop&w=600&q=80" }
-  ];
-
-  const testimonials = [
-    { name: "John Doe", text: "Amazing service! The products are top notch and delivery was super fast.", role: "Verified Buyer" },
-    { name: "Jane Smith", text: "I love the variety of items available. Will definitely shop here again.", role: "Fashion Enthusiast" },
-    { name: "Mike Johnson", text: "Customer support was very helpful when I had a question about my order.", role: "Tech Geek" },
-    { name: "Emily Davis", text: "Great prices and quality products. Highly recommend WE_SELL.com!", role: "Home Decor Lover" },
-    { name: "David Wilson", text: "The shopping experience was seamless and enjoyable. Five stars!", role: "Sports Fanatic" },
-    {
-      name: "Sophia Brown",
-      text: "I was impressed by the user-friendly website and the secure payment options.",
-      role: "Frequent Shopper"
-    },
-    { name: "Liam Miller",
-      text: "The recently viewed products feature helped me find what I was looking for quickly.",
-      role: "Bargain Hunter"
-    },
-    { name: "Olivia Garcia",
-      text: "I appreciate the eco-friendly packaging and the company's commitment to sustainability.",
-      role: "Eco-Conscious Consumer"
-    },
-    {
-      name: "Noah Martinez",
-      text: "The detailed product descriptions and reviews made my purchasing decision easy.",
-      role: "Informed Buyer"
-    },
-    {
-      name: "Ava Rodriguez",
-      text: "I had a fantastic experience using the mobile app. Shopping on the go has never been easier!",
-      role: "Mobile Shopper"
-    },
-    {
-      name: "William Hernandez",
-      text: "The loyalty program rewards are a great incentive to keep shopping here.",
-      role: "Loyal Customer"
-    },
-    {
-      name: "Isabella Lopez",
-      text: "Fast shipping and excellent packaging. My order arrived in perfect condition.",
-      role: "Satisfied Customer"
-    },
-    {
-      name: "James Gonzalez",
-      text: "The live chat support was quick and resolved my issue efficiently.",
-      role: "Happy Shopper"
-    },
-    {
-      name: "Mia Wilson",
-      text: "I found unique products that I couldn't find anywhere else. Love this site!",
-      role: "Unique Finds Seeker"
-    },
-    {
-      name: "Benjamin Anderson",
-      text: "The checkout process was smooth and hassle-free. Will shop here again!",
-      role: "Repeat Customer"
-    },
-    {
-      name: "Charlotte Thomas",
-      text: "I appreciate the detailed size guides which helped me choose the right fit.",
-      role: "Clothing Shopper"
-    },
-    {
-      name: "Elijah Taylor",
-      text: "The variety of payment options made it convenient for me to complete my purchase.",
-      role: "Convenience Seeker"
-    },
-    {
-      name: "Amelia Moore",
-      text: "The customer reviews were very helpful in making my buying decision.",
-      role: "Review Reader"
+  // Deterministic selection: showcase distinct categories first
+  const featuredProducts = useMemo(() => {
+    const picked = [];
+    const seenCategories = new Set();
+    for (const p of products) {
+      if (picked.length >= 8) break;
+      if (p.category && !seenCategories.has(p.category)) {
+        seenCategories.add(p.category);
+        picked.push(p);
+      }
     }
-  ];
+    if (picked.length < 8) {
+      const pickedIds = new Set(picked.map((p) => p._id));
+      for (const p of products) {
+        if (picked.length >= 8) break;
+        if (!pickedIds.has(p._id)) picked.push(p);
+      }
+    }
+    return picked;
+  }, [products]);
+
+  const newArrivals = useMemo(() => products.slice(0, 4), [products]);
+
+  const recentlyViewedProducts = useMemo(() => {
+    if (!recentIds.length || !products.length) return [];
+    const byId = new Map(products.map((p) => [p._id, p]));
+    return recentIds.map((id) => byId.get(id)).filter(Boolean).slice(0, 4);
+  }, [recentIds, products]);
 
   return (
-    <div className="home-container animate-fade-in">
-      <div className="hero-section animate-slide-up">
-        <h1>Welcome to WE_SELL.com</h1>
-        <p style={{ fontSize: "1.2rem", marginBottom: "2rem", color: "var(--text-dark)" }}>
-          Your one-stop destination for everything you need.
-        </p>
-        
-        <div style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}>
-          <Link to="/shop">
-            <button className="hero-btn">Shop Now</button>
+    <div className="home-page animate-fade-in">
+      {/* Hero */}
+      <section className="home-hero">
+        <img
+          src="/images/hero_marketplace.jpg"
+          alt="Curated everyday electronics and lifestyle essentials"
+          className="home-hero-bg"
+        />
+        <div className="home-hero-scrim" aria-hidden="true" />
+        <div className="home-hero-inner">
+          <div className="home-hero-content animate-slide-up">
+            <span className="home-hero-eyebrow">WE_SELL Marketplace</span>
+            <h1>Thoughtfully curated goods for everyday life.</h1>
+            <p className="home-hero-desc">
+              Your one-stop destination for mobiles, laptops, fashion, footwear,
+              home essentials, books, and more — backed by seamless checkout and
+              WE_SELL Wallet.
+            </p>
+            <div className="home-hero-actions">
+              <Link to="/shop" className="btn btn-dark btn-lg">
+                Shop Collection <ArrowRightIcon size={17} />
+              </Link>
+              <Link to="/shop?category=Mobiles" className="btn btn-secondary btn-lg">
+                Explore Mobiles
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Shopping Info Strip (aligned with existing Shipping/Returns/Privacy pages) */}
+      <section className="trust-strip" aria-label="Shopping information">
+        <div className="trust-strip-inner">
+          <div className="trust-item">
+            <div className="trust-icon"><TruckIcon size={19} /></div>
+            <div>
+              <strong>Standard &amp; Express Shipping</strong>
+              <span>Free standard shipping on orders over ₹500</span>
+            </div>
+          </div>
+          <div className="trust-item">
+            <div className="trust-icon"><RefreshIcon size={19} /></div>
+            <div>
+              <strong>30-Day Returns</strong>
+              <span>Hassle-free returns on unused items</span>
+            </div>
+          </div>
+          <div className="trust-item">
+            <div className="trust-icon"><ShieldIcon size={19} /></div>
+            <div>
+              <strong>Protected Checkout</strong>
+              <span>Card checkout via Stripe &amp; WE_SELL Wallet</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Shop by Category */}
+      <section className="home-section">
+        <div className="section-header-row">
+          <div>
+            <h2>Shop by Category</h2>
+            <p>Browse directly into our most popular departments.</p>
+          </div>
+          <Link to="/shop" className="section-link">
+            All Categories <ArrowRightIcon size={15} />
           </Link>
         </div>
-      </div>
-
-      <div className="animate-slide-up" style={{ animationDelay: "0.1s" }}>
-        <h2 style={{ textAlign: "center", marginBottom: "1rem" }}>Shop by Category</h2>
-        <div className="category-grid">
-          {categories.map((cat, index) => (
-            <div key={index} className="category-card hover-scale">
-              <img src={cat.img} alt={cat.name} />
-              <div className="category-overlay">
-                <h3>{cat.name}</h3>
+        <div className="home-category-grid">
+          {FEATURED_CATEGORIES.map((cat) => (
+            <Link
+              key={cat.name}
+              to={`/shop?category=${encodeURIComponent(cat.name)}`}
+              className="home-category-card"
+            >
+              <img src={cat.image} alt={cat.label} className="home-category-img" loading="lazy" />
+              <div className="home-category-meta">
+                <h3>{cat.label}</h3>
+                <span>Explore</span>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
-      </div>
+      </section>
 
-      {loading ? (
-        <p style={{ textAlign: "center", margin: "4rem 0" }}>Loading featured products...</p>
-      ) : error ? (
-        <p style={{ textAlign: "center", margin: "4rem 0", color: "red" }}>{error}</p>
-      ) : featuredProducts.length > 0 ? (
-        <div style={{ margin: "4rem 0" }} className="animate-slide-up">
-          <h2 style={{ textAlign: "center", marginBottom: "2rem" }}>Featured Products</h2>
+      {/* Featured Products */}
+      <section className="home-section">
+        <div className="section-header-row">
+          <div>
+            <h2>Featured Products</h2>
+            <p>A curated mix across electronics, fashion, home, and lifestyle.</p>
+          </div>
+          <Link to="/shop" className="section-link">
+            View Full Catalogue <ArrowRightIcon size={15} />
+          </Link>
+        </div>
+
+        {loading ? (
           <div className="product-grid">
-            {featuredProducts.map(p => (
-              <div key={p._id} className="product-card">
-                <Link to={`/product/${p._id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  {p.imageUrl && <img src={p.imageUrl} alt={p.name} className="product-image" />}
-                  <h3>{p.name}</h3>
-                </Link>
-                <p className="product-desc">{p.description.substring(0, 50)}...</p>
-                <p>₹{p.price}</p>
-                <button onClick={() => addToCart(p)}>Add to Cart</button>
-              </div>
+            {[...Array(4)].map((_, i) => (
+              <ProductCardSkeleton key={i} />
             ))}
           </div>
-        </div>
-      ) : (
-        <p style={{ textAlign: "center", margin: "4rem 0" }}>No featured products found. Please run the seed script.</p>
+        ) : error ? (
+          <div className="state-card">
+            <h3>Could not load featured products</h3>
+            <p>{error}</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => window.location.reload()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : featuredProducts.length > 0 ? (
+          <div className="product-grid">
+            {featuredProducts.map((p) => (
+              <ProductCard key={p._id} product={p} />
+            ))}
+          </div>
+        ) : (
+          <div className="state-card">
+            <h3>No products available</h3>
+            <p>Check back soon or browse the catalogue.</p>
+          </div>
+        )}
+      </section>
+
+      {/* Recently Viewed (uses existing RecentlyViewedTracker localStorage key) */}
+      {recentlyViewedProducts.length > 0 && (
+        <section className="home-section">
+          <div className="section-header-row">
+            <div>
+              <h2>Recently Viewed</h2>
+              <p>Pick up right where you left off.</p>
+            </div>
+            <Link to="/shop" className="section-link">
+              Continue Shopping <ArrowRightIcon size={15} />
+            </Link>
+          </div>
+          <div className="product-grid">
+            {recentlyViewedProducts.map((p) => (
+              <ProductCard key={p._id} product={p} />
+            ))}
+          </div>
+        </section>
       )}
 
-      <div className="testimonials-section animate-slide-up">
-        <h2 style={{ textAlign: "center", marginBottom: "2rem" }}>What Our Customers Say</h2>
-        <div className="marquee-wrapper">
-          <div className="marquee-content">
-            {[...testimonials, ...testimonials].map((t, i) => (
-              <div key={i} className="testimonial-card">
-                <div style={{ fontSize: "2rem", color: "var(--primary)", marginBottom: "0.5rem" }}>"</div>
-                <p style={{ fontStyle: "italic", marginBottom: "1rem", color: "var(--text-light)", flex: 1 }}>{t.text}</p>
-                <h4 style={{ marginBottom: "0.2rem", fontWeight: "bold" }}>{t.name}</h4>
-                <span style={{ fontSize: "0.8rem", color: "var(--secondary)", textTransform: "uppercase", letterSpacing: "1px" }}>{t.role}</span>
-              </div>
+      {/* New Arrivals */}
+      {!loading && newArrivals.length > 0 && (
+        <section className="home-section">
+          <div className="section-header-row">
+            <div>
+              <h2>Latest Additions</h2>
+              <p>Most recently added products in the catalogue.</p>
+            </div>
+            <Link to="/shop" className="section-link">
+              Browse All <ArrowRightIcon size={15} />
+            </Link>
+          </div>
+          <div className="product-grid">
+            {newArrivals.map((p) => (
+              <ProductCard key={`new-${p._id}`} product={p} />
             ))}
           </div>
-        </div>
-      </div>
+        </section>
+      )}
 
-      <div className="info-grid animate-slide-up">
-        <div className="info-card">
-          <h3>About Us</h3>
-          <p style={{ color: "var(--text-light)", marginBottom: "1rem" }}>Learn more about our story and mission.</p>
-          <Link to="/about"><button className="info-btn">Go to About</button></Link>
-        </div>
-        <div className="info-card">
-          <h3>Contact Us</h3>
-          <p style={{ color: "var(--text-light)", marginBottom: "1rem" }}>Get in touch with our support team.</p>
-          <Link to="/contact"><button className="info-btn">Contact Support</button></Link>
-        </div>
-        <div className="info-card">
-          <h3>Join Us</h3>
-          <p style={{ color: "var(--text-light)", marginBottom: "1rem" }}>New here? Create an account today.</p>
-          <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
-            <Link to="/login"><button className="info-btn">Login</button></Link>
-            <Link to="/register"><button className="info-btn" style={{ background: "var(--secondary)" }}>Register</button></Link>
+      {/* Dynamic Sliding Testimonials Carousel */}
+      <section className="home-section">
+        <ReviewsCarousel reviews={TESTIMONIALS} />
+      </section>
+
+      {/* Info Links Grid */}
+      <section className="home-section">
+        <div className="home-info-grid">
+          <div className="home-info-card">
+            <h3>About Us</h3>
+            <p>Learn more about our story, mission, and the team behind WE_SELL.</p>
+            <Link to="/about" className="btn btn-secondary btn-sm">
+              Go to About
+            </Link>
+          </div>
+          <div className="home-info-card">
+            <h3>Contact Support</h3>
+            <p>Have a question about an order, shipping, or return? Reach out to our team.</p>
+            <Link to="/contact" className="btn btn-secondary btn-sm">
+              Contact Us
+            </Link>
+          </div>
+          <div className="home-info-card">
+            <h3>Your Account</h3>
+            <p>Sign in or create an account to manage orders, wishlist, and WE_SELL Wallet.</p>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <Link to="/login" className="btn btn-primary btn-sm">Login</Link>
+              <Link to="/register" className="btn btn-secondary btn-sm">Register</Link>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

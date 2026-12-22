@@ -1,56 +1,78 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { API_URL } from "../config/api";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [resetLink, setResetLink] = useState("");
   const [error, setError] = useState("");
-
-  const API_URL = (import.meta.env.VITE_API_URL || "https://ecom-api-paxi.onrender.com").replace(/\/$/, "");
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setMessage("");
+    setLoading(true);
     try {
       const { data } = await axios.post(`${API_URL}/api/auth/forgot-password`, { email });
       toast.success(data.message);
+      setMessage(data.message || "Reset instructions sent.");
       if (data.resetUrl) {
         setResetLink(data.resetUrl);
       }
-      setError("");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Something went wrong");
-      setMessage("");
+      const msg = err.response?.data?.message || "Something went wrong";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="container" style={{ maxWidth: "400px", marginTop: "50px" }}>
-      <h2>Forgot Password</h2>
-      {message && <div style={{ color: "green", marginBottom: "10px" }}>{message}</div>}
-      {resetLink && (
-        <div style={{ marginBottom: "15px", padding: "10px", background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "4px" }}>
-          <p style={{ margin: "0 0 5px 0" }}>Development Mode Link:</p>
-          <a href={resetLink} style={{ wordBreak: "break-all" }}>{resetLink}</a>
+    <div className="auth-page">
+      <div className="auth-card animate-fade-in">
+        <div className="auth-header">
+          <h1>Forgot password</h1>
+          <p>Enter your account email and we&apos;ll send you a reset link.</p>
         </div>
-      )}
-      {error && <div style={{ color: "red", marginBottom: "10px" }}>{error}</div>}
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: "15px" }}>
-          <label>Email Address</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
+
+        {message && <div className="auth-alert success">{message}</div>}
+        {error && <div className="auth-alert error">{error}</div>}
+        {resetLink && (
+          <div className="auth-alert info">
+            <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>Development Mode Link</div>
+            <a href={resetLink} style={{ wordBreak: "break-all", textDecoration: "underline" }}>
+              {resetLink}
+            </a>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="forgot-email">Email Address</label>
+            <input
+              id="forgot-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
+            {loading ? "Sending..." : "Send Reset Link"}
+          </button>
+        </form>
+
+        <div className="auth-footer">
+          Remembered your password? <Link to="/login">Back to sign in</Link>
         </div>
-        <button type="submit" style={{ width: "100%", padding: "10px", background: "#007bff", color: "white", border: "none" }}>
-          Send Reset Link
-        </button>
-      </form>
+      </div>
     </div>
   );
 }

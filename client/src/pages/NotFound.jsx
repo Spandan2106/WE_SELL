@@ -3,13 +3,22 @@ import { Link } from "react-router-dom";
 
 export default function NotFound() {
   return (
-    <div className="container" style={{ textAlign: "center", padding: "4rem" }}>
-      <h1 style={{ fontSize: "6rem", margin: 0, color: "#dc3545" }}>404</h1>
-      <h2>Page Not Found</h2>
-      <p>The page you are looking for does not exist or has been moved.</p>
-      <Link to="/">
-        <button style={{ padding: "10px 20px", fontSize: "1.2rem", marginTop: "1rem" }}>Go Home</button>
-      </Link>
+    <div className="container">
+      <div className="state-card animate-fade-in">
+        <div style={{ fontSize: "4rem", fontWeight: 700, color: "var(--primary)", lineHeight: 1, marginBottom: "0.75rem" }}>
+          404
+        </div>
+        <h1>Page Not Found</h1>
+        <p>The page you are looking for does not exist or has been moved.</p>
+        <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>
+          <Link to="/" className="btn btn-primary">
+            Go Home
+          </Link>
+          <Link to="/shop" className="btn btn-secondary">
+            Browse Shop
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

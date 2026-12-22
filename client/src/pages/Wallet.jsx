@@ -2,14 +2,39 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import AccountLayout from "../components/AccountLayout";
+import ConfirmModal from "../components/ConfirmModal";
+import { API_URL, formatINR } from "../config/api";
+import {
+  CardIcon,
+  CloseIcon,
+  EditIcon,
+  LockIcon,
+  PlusIcon,
+  SendIcon,
+  SwapIcon,
+  TrashIcon,
+} from "../components/ui/Icons";
 import "./Wallet.css";
+
+function luhnCheck(val) {
+  if (!/^\d{13,19}$/.test(val)) return false;
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = val.length - 1; i >= 0; i -= 1) {
+    let digit = parseInt(val.charAt(i), 10);
+    if (shouldDouble) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    shouldDouble = !shouldDouble;
+  }
+  return sum % 10 === 0;
+}
 
 export default function Wallet() {
   const { user, updateUser, notify, loading, fetchUser } = useAuth();
-
-  useEffect(() => {
-    fetchUser(); // Force refresh wallet data on mount
-  }, []);
 
   const [processing, setProcessing] = useState(false);
   const [showAddMoneyModal, setShowAddMoneyModal] = useState(false);
@@ -24,7 +49,7 @@ export default function Wallet() {
   const [filterType, setFilterType] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
-  const [showDeleteCardModal, setShowDeleteCardModal] = useState(false);
+
   const [cardToDelete, setCardToDelete] = useState(null);
   const [showEditCardModal, setShowEditCardModal] = useState(false);
   const [cardToEdit, setCardToEdit] = useState(null);
@@ -38,37 +63,63 @@ export default function Wallet() {
   const [showPinSetModal, setShowPinSetModal] = useState(false);
   const [newPin, setNewPin] = useState("");
 
-  const API_URL = import.meta.env.VITE_API_URL || "https://ecom-api-paxi.onrender.com";
+  useEffect(() => {
+    fetchUser();
+  }, [fetchUser]);
 
-  const luhnCheck = (val) => {
-    // Allow a common test card number for easier testing
-    if ("0000000000000000" <= val<="9999999999999999") return true;
+  useEffect(() => {
+    const anyModalOpen =
+      showAddMoneyModal ||
+      showAddMoneyConfirmModal ||
+      showSendMoneyModal ||
+      showEditCardModal ||
+      showLimitModal ||
+      showTransferCardModal ||
+      showPinSetModal;
+    if (!anyModalOpen) return;
 
-    let sum = 0;
-    let shouldDouble = false;
-    for (let i = val.length - 1; i >= 0; i--) {
-      let digit = parseInt(val.charAt(i), 10);
-      if (shouldDouble) {
-        if ((digit *= 2) > 9) digit -= 9;
+    const onKey = (e) => {
+      if (e.key === "Escape" && !processing) {
+        setShowAddMoneyModal(false);
+        setShowAddMoneyConfirmModal(false);
+        setShowSendMoneyModal(false);
+        setShowEditCardModal(false);
+        setShowLimitModal(false);
+        setShowTransferCardModal(false);
+        setShowPinSetModal(false);
       }
-      sum += digit;
-      shouldDouble = !shouldDouble;
-    }
-    return (sum % 10) === 0;
-  };
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [
+    showAddMoneyModal,
+    showAddMoneyConfirmModal,
+    showSendMoneyModal,
+    showEditCardModal,
+    showLimitModal,
+    showTransferCardModal,
+    showPinSetModal,
+    processing,
+  ]);
 
   const handleAddMoney = (e) => {
     e.preventDefault();
-    if (!amount || amount <= 0) return notify("Please enter a valid amount", "error");
-    
+    if (!amount || Number(amount) <= 0) {
+      return notify("Please enter a valid amount", "error");
+    }
+
     if (selectedCard === "new") {
-      const cleanNumber = cardDetails.number.replace(/[\s-]/g, ""); // Remove spaces and dashes
-      if (!/^\d{13,19}$/.test(cleanNumber)) return notify("Card number must be 13-19 digits", "error");
-      if (!luhnCheck(cleanNumber)) return notify("Invalid card number", "error");
-      if (!cardDetails.expiry || !cardDetails.cvv) return notify("Please fill all card details", "error");
-      
-      // Update state with cleaned number so API receives valid format
-      setCardDetails(prev => ({ ...prev, number: cleanNumber }));
+      const cleanNumber = cardDetails.number.replace(/[\s-]/g, "");
+      if (!/^\d{13,19}$/.test(cleanNumber)) {
+        return notify("Card number must be 13–19 digits", "error");
+      }
+      if (!luhnCheck(cleanNumber)) {
+        return notify("Invalid card number", "error");
+      }
+      if (!cardDetails.expiry.trim() || !cardDetails.cvv.trim()) {
+        return notify("Please fill all card details", "error");
+      }
+      setCardDetails((prev) => ({ ...prev, number: cleanNumber }));
     }
 
     setShowAddMoneyModal(false);
@@ -80,29 +131,34 @@ export default function Wallet() {
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      
+
       let description = "";
       if (selectedCard === "new") {
-        description = `Added funds via Card ending in ${cardDetails.number ? cardDetails.number.slice(-4) : 'XXXX'}`;
+        description = `Added funds via Card ending in ${cardDetails.number ? cardDetails.number.slice(-4) : "XXXX"}`;
       } else {
-        const card = user.savedCards?.find(c => c._id === selectedCard);
+        const card = user.savedCards?.find((c) => c._id === selectedCard);
         if (!card) {
           notify("Selected card not found", "error");
+          setProcessing(false);
           return;
         }
         description = `Added funds via Saved ${card.brand || "Card"} ending in ${card.last4}`;
       }
 
-      const { data } = await axios.post(`${API_URL}/api/users/wallet/add`, {
-        amount: Number(amount),
-        description,
-        cardDetails: selectedCard === "new" ? cardDetails : null,
-        saveCard: selectedCard === "new" ? saveCard : false,
-        cardId: selectedCard !== "new" ? selectedCard : null
-      }, config);
+      const { data } = await axios.post(
+        `${API_URL}/api/users/wallet/add`,
+        {
+          amount: Number(amount),
+          description,
+          cardDetails: selectedCard === "new" ? cardDetails : null,
+          saveCard: selectedCard === "new" ? saveCard : false,
+          cardId: selectedCard !== "new" ? selectedCard : null,
+        },
+        config
+      );
 
       updateUser(data);
-      await fetchUser(); // Double-check sync with server
+      await fetchUser();
       notify("Funds added successfully!");
       setShowAddMoneyConfirmModal(false);
       setAmount("");
@@ -110,16 +166,13 @@ export default function Wallet() {
       setSaveCard(false);
       setSelectedCard("new");
     } catch (error) {
-      console.error("Error adding funds:", error);
-      notify(error.response?.data?.message || "Failed to add funds. Please check your connection.", "error");
+      notify(
+        error.response?.data?.message || "Failed to add funds. Please check your connection.",
+        "error"
+      );
     } finally {
       setProcessing(false);
     }
-  };
-
-  const handleDeleteCard = (cardId) => {
-    setCardToDelete(cardId);
-    setShowDeleteCardModal(true);
   };
 
   const confirmDeleteCard = async () => {
@@ -128,18 +181,17 @@ export default function Wallet() {
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.delete(`${API_URL}/api/users/wallet/cards/${cardToDelete}`, config);
+      const { data } = await axios.delete(
+        `${API_URL}/api/users/wallet/cards/${cardToDelete}`,
+        config
+      );
       updateUser(data);
       await fetchUser();
-      if (selectedCard === cardToDelete) {
-        setSelectedCard("new");
-      }
+      if (selectedCard === cardToDelete) setSelectedCard("new");
       notify("Card removed successfully");
-      setShowDeleteCardModal(false);
       setCardToDelete(null);
     } catch (error) {
-      console.error("Error deleting card:", error);
-      notify(error.response?.data?.message || "Failed to delete card. Please try again.", "error");
+      notify(error.response?.data?.message || "Failed to delete card.", "error");
     } finally {
       setProcessing(false);
     }
@@ -157,13 +209,17 @@ export default function Wallet() {
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.put(`${API_URL}/api/users/wallet/cards/${cardToEdit._id}`, { expiry: newExpiry }, config);
+      const { data } = await axios.put(
+        `${API_URL}/api/users/wallet/cards/${cardToEdit._id}`,
+        { expiry: newExpiry },
+        config
+      );
       updateUser(data);
       await fetchUser();
       notify("Card updated successfully");
       setShowEditCardModal(false);
     } catch (error) {
-      notify(error.response?.data?.message || "Failed to update card. Please try again.", "error");
+      notify(error.response?.data?.message || "Failed to update card.", "error");
     } finally {
       setProcessing(false);
     }
@@ -171,27 +227,29 @@ export default function Wallet() {
 
   const handleSendMoney = async (e) => {
     e.preventDefault();
-    if (!sendAmount || sendAmount <= 0) return notify("Please enter a valid amount", "error");
-    if (!recipientEmail) return notify("Please enter recipient email", "error");
+    if (!sendAmount || Number(sendAmount) <= 0) {
+      return notify("Please enter a valid amount", "error");
+    }
+    if (!recipientEmail.trim()) {
+      return notify("Please enter recipient email", "error");
+    }
     setProcessing(true);
-
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.post(`${API_URL}/api/users/wallet/send`, {
-        email: recipientEmail,
-        amount: Number(sendAmount)
-      }, config);
-
+      const { data } = await axios.post(
+        `${API_URL}/api/users/wallet/send`,
+        { email: recipientEmail.trim(), amount: Number(sendAmount) },
+        config
+      );
       updateUser(data);
       await fetchUser();
-      notify(`Sent ₹${sendAmount} to ${recipientEmail}`);
+      notify(`Sent ${formatINR(sendAmount)} to ${recipientEmail.trim()}`);
       setShowSendMoneyModal(false);
       setSendAmount("");
       setRecipientEmail("");
     } catch (error) {
-      console.error("Error sending money:", error);
-      notify(error.response?.data?.message || "Failed to send money. Please try again.", "error");
+      notify(error.response?.data?.message || "Failed to send money.", "error");
     } finally {
       setProcessing(false);
     }
@@ -203,13 +261,17 @@ export default function Wallet() {
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.put(`${API_URL}/api/users/wallet/limit`, { limit: newLimit }, config);
+      const { data } = await axios.put(
+        `${API_URL}/api/users/wallet/limit`,
+        { limit: newLimit },
+        config
+      );
       updateUser(data);
       await fetchUser();
       notify("Transaction limit updated");
       setShowLimitModal(false);
     } catch (error) {
-      notify(error.response?.data?.message || "Failed to update limit. Please try again.", "error");
+      notify(error.response?.data?.message || "Failed to update limit.", "error");
     } finally {
       setProcessing(false);
     }
@@ -217,27 +279,32 @@ export default function Wallet() {
 
   const handleCardTransfer = async (e) => {
     e.preventDefault();
-    if (sourceCard === destCard) return notify("Source and Destination cards must be different", "error");
-    if (!transferAmount || transferAmount <= 0) return notify("Invalid amount", "error");
+    if (sourceCard === destCard) {
+      return notify("Source and destination cards must be different", "error");
+    }
+    if (!transferAmount || Number(transferAmount) <= 0) {
+      return notify("Invalid amount", "error");
+    }
     setProcessing(true);
-
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.post(`${API_URL}/api/users/wallet/transfer-card`, {
-        sourceCardId: sourceCard,
-        destCardId: destCard,
-        amount: Number(transferAmount)
-      }, config);
-      
-      // Update local user data with new card balances
+      const { data } = await axios.post(
+        `${API_URL}/api/users/wallet/transfer-card`,
+        {
+          sourceCardId: sourceCard,
+          destCardId: destCard,
+          amount: Number(transferAmount),
+        },
+        config
+      );
       updateUser(data);
       await fetchUser();
       notify("Transfer successful");
       setShowTransferCardModal(false);
       setTransferAmount("");
     } catch (error) {
-      notify(error.response?.data?.message || "Transfer failed. Please try again.", "error");
+      notify(error.response?.data?.message || "Transfer failed.", "error");
     } finally {
       setProcessing(false);
     }
@@ -245,173 +312,300 @@ export default function Wallet() {
 
   const handleSetPin = async (e) => {
     e.preventDefault();
-    if (!newPin || newPin.length !== 4) return notify("PIN must be 4 digits", "error");
+    if (!newPin || newPin.length !== 4) {
+      return notify("PIN must be 4 digits", "error");
+    }
     setProcessing(true);
     try {
       const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
-      const { data } = await axios.put(`${API_URL}/api/users/profile`, { walletPin: newPin }, config);
+      const { data } = await axios.put(
+        `${API_URL}/api/users/profile`,
+        { walletPin: newPin },
+        config
+      );
       updateUser(data);
       notify("Wallet PIN updated successfully");
       setShowPinSetModal(false);
-    } catch (error) {
+    } catch {
       notify("Failed to update PIN", "error");
     } finally {
       setProcessing(false);
     }
   };
 
-  if (loading && !user) return <div className="container"><h2>Loading Wallet...</h2></div>;
+  if (loading && !user) {
+    return (
+      <AccountLayout>
+        <p style={{ color: "var(--text-muted)" }}>Loading wallet details...</p>
+      </AccountLayout>
+    );
+  }
+
   if (!user) {
     const token = localStorage.getItem("token");
     if (token) {
       return (
-        <div className="container error-message">
-          <h2>Unable to load wallet data.</h2>
-          <p>We couldn't fetch your latest wallet details.</p>
-          <div className="error-actions">
-            <button onClick={() => window.location.reload()} className="error-btn">Retry</button>
-            <button onClick={() => {
-              localStorage.removeItem("token");
-              localStorage.removeItem("user");
-              window.location.href = "/login";
-            }} className="error-btn logout">Logout</button>
+        <div className="container">
+          <div className="state-card">
+            <h2>Unable to load wallet data</h2>
+            <p>We couldn&apos;t fetch your latest wallet details right now.</p>
+            <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
+              <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+                Retry
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  localStorage.removeItem("token");
+                  localStorage.removeItem("user");
+                  window.location.href = "/login";
+                }}
+              >
+                Sign In Again
+              </button>
+            </div>
           </div>
         </div>
       );
     }
-    return <div className="container"><h2>Please login to view wallet</h2></div>;
-  }
-
-  return (
-    <div className="container">
-      <h1>My Wallet</h1>
-      <div className="wallet-balance-card">
-        <h2>Current Balance</h2>
-        <div className="wallet-balance-display">₹{user.walletBalance?.toFixed(2) || "0.00"}</div>
-        <div className="wallet-actions">
-          <button onClick={() => setShowAddMoneyModal(true)} className="wallet-action-btn">
-            + Add Funds
-          </button>
-          <button onClick={() => setShowSendMoneyModal(true)} className="wallet-action-btn secondary">
-            ↗ Send Money
-          </button>
-          <button onClick={() => setShowTransferCardModal(true)} className="wallet-action-btn secondary">
-            ↔ Card Transfer
-          </button>
-        </div>
-        <div className="wallet-limit-info">
-          Transaction Limit: ₹{user.transactionLimit || 10000}
-          <button onClick={() => { setNewLimit(user.transactionLimit || 10000); setShowLimitModal(true); }} className="wallet-limit-edit">
-            Edit
-          </button>
-          <button onClick={() => { setNewPin(""); setShowPinSetModal(true); }} className="wallet-limit-edit" style={{ marginLeft: '10px' }}>
-            {user.walletPin ? "Change PIN" : "Set PIN"}
-          </button>
+    return (
+      <div className="container">
+        <div className="state-card">
+          <div className="state-icon"><LockIcon size={24} /></div>
+          <h2>Sign in to view your wallet</h2>
+          <p>Manage your We Sell Pay balance, saved cards, and transfers.</p>
+          <Link to="/login" className="btn btn-primary">Sign In</Link>
         </div>
       </div>
+    );
+  }
 
-      {/* Saved Cards Section */}
-      <div className="saved-cards-section">
-        <h3>Saved Cards</h3>
-        {(!user.savedCards || user.savedCards.length === 0) ? (
-          <p style={{ color: "#666" }}>No saved cards.</p>
+  const filteredHistory = [...(user.walletHistory || [])]
+    .reverse()
+    .filter((t) => (filterType === "all" ? true : t.type === filterType));
+  const totalPages = Math.max(1, Math.ceil(filteredHistory.length / itemsPerPage));
+  const pageItems = filteredHistory.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  return (
+    <AccountLayout>
+      <div className="page-header">
+        <div>
+          <h1>My Wallet</h1>
+          <p>Manage your We Sell Pay balance, saved cards, limits, and PIN.</p>
+        </div>
+        <Link to="/wallet-history" className="btn btn-secondary btn-sm">
+          Full Wallet History
+        </Link>
+      </div>
+
+      <section className="wallet-balance-card">
+        <div className="wallet-balance-top">
+          <div>
+            <div className="wallet-balance-label">Available Balance</div>
+            <div className="wallet-balance-display">
+              {formatINR(user.walletBalance || 0)}
+            </div>
+          </div>
+          <div className="wallet-limit-meta">
+            <span>Limit: {formatINR(user.transactionLimit || 10000)}</span>
+            <button
+              type="button"
+              className="wallet-chip-btn"
+              onClick={() => {
+                setNewLimit(user.transactionLimit || 10000);
+                setShowLimitModal(true);
+              }}
+            >
+              Edit Limit
+            </button>
+            <button
+              type="button"
+              className="wallet-chip-btn"
+              onClick={() => {
+                setNewPin("");
+                setShowPinSetModal(true);
+              }}
+            >
+              {user.walletPin ? "Change PIN" : "Set PIN"}
+            </button>
+          </div>
+        </div>
+
+        <div className="wallet-actions">
+          <button
+            type="button"
+            className="btn btn-wallet-primary"
+            onClick={() => setShowAddMoneyModal(true)}
+          >
+            <PlusIcon size={16} /> Add Funds
+          </button>
+          <button
+            type="button"
+            className="btn btn-wallet-outline"
+            onClick={() => setShowSendMoneyModal(true)}
+          >
+            <SendIcon size={15} /> Send Money
+          </button>
+          <button
+            type="button"
+            className="btn btn-wallet-outline"
+            onClick={() => setShowTransferCardModal(true)}
+          >
+            <SwapIcon size={15} /> Card Transfer
+          </button>
+        </div>
+      </section>
+
+      <section className="wallet-section">
+        <div className="wallet-section-header">
+          <h2>Saved Cards</h2>
+        </div>
+
+        {!user.savedCards || user.savedCards.length === 0 ? (
+          <p style={{ color: "var(--text-muted)", margin: 0, fontSize: "0.9rem" }}>
+            No saved cards yet. Save a card when adding funds for quicker top-ups.
+          </p>
         ) : (
           <div className="saved-cards-grid">
             {user.savedCards.map((card) => (
-              <div key={card._id} className="saved-card">
-                <div className="saved-card-info">
-                  <div className="saved-card-brand">{card.brand || "Card"}</div>
-                  <div className="saved-card-last4">**** {card.last4}</div>
-                  <div className="saved-card-expiry">Exp: {card.expiry || "N/A"}</div>
-                 
+              <div key={card._id} className="saved-card-item">
+                <div>
+                  <div className="saved-card-brand" style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    <CardIcon size={14} /> {card.brand || "Card"}
+                  </div>
+                  <div className="saved-card-number">•••• •••• •••• {card.last4}</div>
+                  <div className="saved-card-expiry">Expires {card.expiry || "N/A"}</div>
                 </div>
                 <div className="saved-card-actions">
-                  <button onClick={() => handleEditCard(card)} className="saved-card-btn">Edit</button>
-                  <button onClick={() => handleDeleteCard(card._id)} className="saved-card-btn danger">Remove</button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleEditCard(card)}
+                  >
+                    <EditIcon size={13} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline btn-sm"
+                    onClick={() => setCardToDelete(card._id)}
+                  >
+                    <TrashIcon size={13} /> Remove
+                  </button>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="transaction-history-header">
-        <h3>Transaction History</h3>
-        <select
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-          className="transaction-filter"
-        >
-          <option value="all">All Transactions</option>
-          <option value="credit">Credits (+)</option>
-          <option value="debit">Debits (-)</option>
-        </select>
-      </div>
-
-      {(!user.walletHistory || user.walletHistory.length === 0) ? ( 
-        <p>No transactions yet.</p>
-      ) : (
-        <div className="transaction-list">
-          {[...user.walletHistory].reverse()
-            .filter(t => filterType === "all" ? true : t.type === filterType)
-            .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
-            .map((transaction, index) => (
-            <div key={index} className="transaction-item">
-              <div className="transaction-info">
-                <div className="transaction-description">{transaction.description}</div>
-                <div className="transaction-date">{new Date(transaction.date).toLocaleDateString()}</div>
-              </div>
-              <div className={`transaction-amount ${transaction.type}`}>
-                {transaction.type === 'credit' ? '+' : '-'}₹{transaction.amount.toFixed(2)}
-              </div>
-            </div>
-          ))}
-          
-          {/* Pagination Controls */}
-          {user.walletHistory.length > itemsPerPage && (
-            <div className="pagination">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="pagination-btn"
-              >
-                Previous
-              </button>
-              <span className="pagination-page">Page {currentPage}</span>
-              <button
-                onClick={() => setCurrentPage(p => (p * itemsPerPage < user.walletHistory.filter(t => filterType === "all" ? true : t.type === filterType).length) ? p + 1 : p)}
-                disabled={currentPage * itemsPerPage >= user.walletHistory.filter(t => filterType === "all" ? true : t.type === filterType).length}
-                className="pagination-btn"
-              >
-                Next
-              </button>
-            </div>
-          )}
+      <section className="wallet-section">
+        <div className="wallet-section-header">
+          <h2>Transaction History</h2>
+          <select
+            value={filterType}
+            onChange={(e) => {
+              setFilterType(e.target.value);
+              setCurrentPage(1);
+            }}
+            style={{ width: "auto", minWidth: "170px" }}
+            aria-label="Filter transactions"
+          >
+            <option value="all">All Transactions</option>
+            <option value="credit">Credits (+)</option>
+            <option value="debit">Debits (−)</option>
+          </select>
         </div>
-      )}
-      
-      <div className="back-to-profile">
-        <Link to="/profile"><button className="back-btn">Back to Profile</button></Link>
-      </div>
+
+        {pageItems.length === 0 ? (
+          <p style={{ color: "var(--text-muted)", margin: 0, fontSize: "0.9rem" }}>
+            No matching transactions found.
+          </p>
+        ) : (
+          <>
+            <div className="transaction-list">
+              {pageItems.map((tx, index) => (
+                <div key={tx._id || `${tx.date}-${index}`} className="transaction-row">
+                  <div>
+                    <div className="transaction-desc">{tx.description}</div>
+                    <div className="transaction-date">
+                      {tx.date ? new Date(tx.date).toLocaleDateString("en-IN") : ""}
+                    </div>
+                  </div>
+                  <div className={`transaction-amount ${tx.type}`}>
+                    {tx.type === "credit" ? "+" : "−"}
+                    {formatINR(tx.amount || 0)}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {filteredHistory.length > itemsPerPage && (
+              <div className="wallet-pagination">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Previous
+                </button>
+                <span style={{ fontSize: "0.88rem", color: "var(--text-secondary)" }}>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage >= totalPages}
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
 
       {showAddMoneyModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h2 className="modal-title">Add Funds</h2>
+        <div className="modal-overlay" onClick={() => setShowAddMoneyModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Add Funds</h3>
+              <button type="button" className="modal-close" onClick={() => setShowAddMoneyModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={handleAddMoney}>
               <div className="form-group">
-                <label className="form-label">Amount (₹)</label>
-                <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="form-input" required />
+                <label htmlFor="add-amount">Amount (₹)</label>
+                <input
+                  id="add-amount"
+                  type="number"
+                  min="1"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                />
               </div>
 
               {user.savedCards && user.savedCards.length > 0 && (
                 <div className="form-group">
-                  <label className="form-label">Select Card</label>
-                  <select value={selectedCard} onChange={(e) => setSelectedCard(e.target.value)} className="form-input">
+                  <label htmlFor="select-card">Payment Card</label>
+                  <select
+                    id="select-card"
+                    value={selectedCard}
+                    onChange={(e) => setSelectedCard(e.target.value)}
+                  >
                     <option value="new">Use New Card</option>
-                    {user.savedCards.map(card => (
-                      <option key={card._id} value={card._id}>{card.brand || "Card"} ending in {card.last4}</option>
+                    {user.savedCards.map((card) => (
+                      <option key={card._id} value={card._id}>
+                        {card.brand || "Card"} ending in {card.last4}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -420,29 +614,61 @@ export default function Wallet() {
               {selectedCard === "new" && (
                 <>
                   <div className="form-group">
-                    <label className="form-label">Card Number</label>
-                    <input type="text" maxLength="24" placeholder="1234 5678 1234 5678" value={cardDetails.number} onChange={(e) => setCardDetails({...cardDetails, number: e.target.value})} className="form-input" required />
+                    <label htmlFor="card-num">Card Number</label>
+                    <input
+                      id="card-num"
+                      type="text"
+                      maxLength="24"
+                      placeholder="4242 4242 4242 4242"
+                      value={cardDetails.number}
+                      onChange={(e) => setCardDetails({ ...cardDetails, number: e.target.value })}
+                      required
+                    />
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label className="form-label">Expiry</label>
-                      <input type="text" placeholder="MM/YY" value={cardDetails.expiry} onChange={(e) => setCardDetails({...cardDetails, expiry: e.target.value})} className="form-input" required />
+                      <label htmlFor="card-exp">Expiry</label>
+                      <input
+                        id="card-exp"
+                        type="text"
+                        placeholder="MM/YY"
+                        value={cardDetails.expiry}
+                        onChange={(e) => setCardDetails({ ...cardDetails, expiry: e.target.value })}
+                        required
+                      />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">CVV</label>
-                      <input type="password" maxLength="3" placeholder="123" value={cardDetails.cvv} onChange={(e) => setCardDetails({...cardDetails, cvv: e.target.value})} className="form-input" required />
+                      <label htmlFor="card-cvv">CVV</label>
+                      <input
+                        id="card-cvv"
+                        type="password"
+                        maxLength="4"
+                        placeholder="123"
+                        value={cardDetails.cvv}
+                        onChange={(e) => setCardDetails({ ...cardDetails, cvv: e.target.value })}
+                        required
+                      />
                     </div>
                   </div>
-                  <div className="checkbox-group">
-                    <input type="checkbox" id="saveCard" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />
+                  <div className="wallet-checkbox-row">
+                    <input
+                      type="checkbox"
+                      id="saveCard"
+                      checked={saveCard}
+                      onChange={(e) => setSaveCard(e.target.checked)}
+                    />
                     <label htmlFor="saveCard">Save this card for future use</label>
                   </div>
                 </>
               )}
 
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowAddMoneyModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn primary">{processing ? "Processing..." : "Add Money"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowAddMoneyModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Processing..." : "Continue"}
+                </button>
               </div>
             </form>
           </div>
@@ -450,68 +676,127 @@ export default function Wallet() {
       )}
 
       {showAddMoneyConfirmModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Confirm Transaction</h3>
-            <p>Are you sure you want to add <strong>₹{amount}</strong> to your wallet?</p>
+        <div className="modal-overlay" onClick={() => !processing && setShowAddMoneyConfirmModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Confirm Top-Up</h3>
+            </div>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.94rem" }}>
+              Add <strong>{formatINR(amount)}</strong> to your We Sell Pay balance?
+            </p>
             {selectedCard === "new" && (
-               <p style={{ marginTop: '10px', color: '#666' }}>Using Card: **** {cardDetails.number.slice(-4)}</p>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.86rem" }}>
+                Card ending in •••• {cardDetails.number.slice(-4)}
+              </p>
             )}
             <div className="modal-actions">
-              <button onClick={() => { setShowAddMoneyConfirmModal(false); setShowAddMoneyModal(true); }} className="modal-btn cancel">Back</button>
-              <button onClick={confirmAddMoneyTransaction} disabled={processing} className="modal-btn primary">{processing ? "Processing..." : "Confirm"}</button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={processing}
+                onClick={() => {
+                  setShowAddMoneyConfirmModal(false);
+                  setShowAddMoneyModal(true);
+                }}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={processing}
+                onClick={confirmAddMoneyTransaction}
+              >
+                {processing ? "Processing..." : "Confirm"}
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {showSendMoneyModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h2 className="modal-title">Send Money</h2>
+        <div className="modal-overlay" onClick={() => setShowSendMoneyModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Send Money</h3>
+              <button type="button" className="modal-close" onClick={() => setShowSendMoneyModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={handleSendMoney}>
               <div className="form-group">
-                <label className="form-label">Recipient Email</label>
-                <input type="email" value={recipientEmail} onChange={(e) => setRecipientEmail(e.target.value)} className="form-input" required placeholder="user@example.com" />
+                <label htmlFor="send-email">Recipient Email</label>
+                <input
+                  id="send-email"
+                  type="email"
+                  placeholder="user@example.com"
+                  value={recipientEmail}
+                  onChange={(e) => setRecipientEmail(e.target.value)}
+                  required
+                />
               </div>
               <div className="form-group">
-                <label className="form-label">Amount (₹)</label>
-                <input type="number" value={sendAmount} onChange={(e) => setSendAmount(e.target.value)} className="form-input" required />
+                <label htmlFor="send-amount">Amount (₹)</label>
+                <input
+                  id="send-amount"
+                  type="number"
+                  min="1"
+                  value={sendAmount}
+                  onChange={(e) => setSendAmount(e.target.value)}
+                  required
+                />
               </div>
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowSendMoneyModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn primary">{processing ? "Sending..." : "Send"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowSendMoneyModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Sending..." : "Send"}
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {showDeleteCardModal && (
-        <div className="modal-overlay">
-          <div className="modal-content delete-modal">
-            <h3 className="modal-title danger">Remove Card?</h3>
-            <p className="modal-description">Are you sure you want to remove this saved card? This action cannot be undone.</p>
-            <div className="modal-actions centered">
-              <button onClick={() => setShowDeleteCardModal(false)} className="modal-btn cancel">Cancel</button>
-              <button onClick={confirmDeleteCard} disabled={processing} className="modal-btn danger">{processing ? "Removing..." : "Remove"}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={!!cardToDelete}
+        title="Remove Saved Card?"
+        message="Are you sure you want to remove this saved card? This action cannot be undone."
+        confirmText="Remove"
+        danger
+        loading={processing}
+        onConfirm={confirmDeleteCard}
+        onCancel={() => setCardToDelete(null)}
+      />
 
       {showEditCardModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Edit Card Expiry</h3>
+        <div className="modal-overlay" onClick={() => setShowEditCardModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Edit Card Expiry</h3>
+              <button type="button" className="modal-close" onClick={() => setShowEditCardModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={confirmEditCard}>
               <div className="form-group">
-                <label className="form-label">New Expiry (MM/YY)</label>
-                <input type="text" value={newExpiry} onChange={(e) => setNewExpiry(e.target.value)} className="form-input" required />
+                <label htmlFor="edit-expiry">New Expiry (MM/YY)</label>
+                <input
+                  id="edit-expiry"
+                  type="text"
+                  value={newExpiry}
+                  onChange={(e) => setNewExpiry(e.target.value)}
+                  required
+                />
               </div>
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowEditCardModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn success">{processing ? "Updating..." : "Update"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowEditCardModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Updating..." : "Update"}
+                </button>
               </div>
             </form>
           </div>
@@ -519,17 +804,33 @@ export default function Wallet() {
       )}
 
       {showLimitModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Set Transaction Limit</h3>
+        <div className="modal-overlay" onClick={() => setShowLimitModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Set Transaction Limit</h3>
+              <button type="button" className="modal-close" onClick={() => setShowLimitModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={handleUpdateLimit}>
               <div className="form-group">
-                <label className="form-label">Limit Amount (₹)</label>
-                <input type="number" value={newLimit} onChange={(e) => setNewLimit(e.target.value)} className="form-input" required />
+                <label htmlFor="new-limit">Limit Amount (₹)</label>
+                <input
+                  id="new-limit"
+                  type="number"
+                  min="1"
+                  value={newLimit}
+                  onChange={(e) => setNewLimit(e.target.value)}
+                  required
+                />
               </div>
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowLimitModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn success">{processing ? "Updating..." : "Update"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowLimitModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Updating..." : "Update"}
+                </button>
               </div>
             </form>
           </div>
@@ -537,33 +838,67 @@ export default function Wallet() {
       )}
 
       {showTransferCardModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Transfer Between Cards</h3>
+        <div className="modal-overlay" onClick={() => setShowTransferCardModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Transfer Between Cards</h3>
+              <button type="button" className="modal-close" onClick={() => setShowTransferCardModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={handleCardTransfer}>
               <div className="form-group">
-                <label className="form-label">Source Card</label>
-                <select value={sourceCard} onChange={(e) => setSourceCard(e.target.value)} className="form-input" required>
+                <label htmlFor="src-card">Source Card</label>
+                <select
+                  id="src-card"
+                  value={sourceCard}
+                  onChange={(e) => setSourceCard(e.target.value)}
+                  required
+                >
                   <option value="">Select Source</option>
-                  {user.savedCards?.map(card => <option key={card._id} value={card._id}>{card.brand} (**{card.last4}) - ₹{card.balance}</option>)}
+                  {user.savedCards?.map((card) => (
+                    <option key={card._id} value={card._id}>
+                      {card.brand || "Card"} (••{card.last4}) — {formatINR(card.balance || 0)}
+                    </option>
+                  ))}
                 </select>
               </div>
-
               <div className="form-group">
-                <label className="form-label">Destination Card</label>
-                <select value={destCard} onChange={(e) => setDestCard(e.target.value)} className="form-input" required>
+                <label htmlFor="dst-card">Destination Card</label>
+                <select
+                  id="dst-card"
+                  value={destCard}
+                  onChange={(e) => setDestCard(e.target.value)}
+                  required
+                >
                   <option value="">Select Destination</option>
-                  {user.savedCards?.filter(c => c._id !== sourceCard).map(card => <option key={card._id} value={card._id}>{card.brand} (**{card.last4}) - ₹{card.balance}</option>)}
+                  {user.savedCards
+                    ?.filter((c) => c._id !== sourceCard)
+                    .map((card) => (
+                      <option key={card._id} value={card._id}>
+                        {card.brand || "Card"} (••{card.last4}) — {formatINR(card.balance || 0)}
+                      </option>
+                    ))}
                 </select>
               </div>
-
               <div className="form-group">
-                <label className="form-label">Amount (₹)</label>
-                <input type="number" value={transferAmount} onChange={(e) => setTransferAmount(e.target.value)} className="form-input" required />
+                <label htmlFor="xfer-amount">Amount (₹)</label>
+                <input
+                  id="xfer-amount"
+                  type="number"
+                  min="1"
+                  value={transferAmount}
+                  onChange={(e) => setTransferAmount(e.target.value)}
+                  required
+                />
               </div>
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowTransferCardModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn success">{processing ? "Transferring..." : "Transfer"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowTransferCardModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Transferring..." : "Transfer"}
+                </button>
               </div>
             </form>
           </div>
@@ -571,22 +906,40 @@ export default function Wallet() {
       )}
 
       {showPinSetModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3 className="modal-title">Set Wallet PIN</h3>
+        <div className="modal-overlay" onClick={() => setShowPinSetModal(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">{user.walletPin ? "Change Wallet PIN" : "Set Wallet PIN"}</h3>
+              <button type="button" className="modal-close" onClick={() => setShowPinSetModal(false)} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </div>
             <form onSubmit={handleSetPin}>
               <div className="form-group">
-                <label className="form-label">Enter 4-Digit PIN</label>
-                <input type="text" maxLength="4" value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g,''))} className="form-input" required placeholder="1234" />
+                <label htmlFor="wallet-pin">4-Digit PIN</label>
+                <input
+                  id="wallet-pin"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength="4"
+                  placeholder="1234"
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+                  required
+                />
               </div>
               <div className="modal-actions">
-                <button type="button" onClick={() => setShowPinSetModal(false)} className="modal-btn cancel">Cancel</button>
-                <button type="submit" disabled={processing} className="modal-btn primary">{processing ? "Saving..." : "Save PIN"}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowPinSetModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={processing}>
+                  {processing ? "Saving..." : "Save PIN"}
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </AccountLayout>
   );
 }

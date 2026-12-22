@@ -1,196 +1,424 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { STORE_CATEGORIES } from "../utils/productImages";
+import ThemeToggle from "./ThemeToggle";
+import {
+  SearchIcon,
+  CartIcon,
+  HeartIcon,
+  UserIcon,
+  ChevronDownIcon,
+  MenuIcon,
+  CloseIcon,
+  WalletIcon,
+  PackageIcon,
+  GridIcon,
+  LogoutIcon,
+  SettingsIcon,
+} from "./ui/Icons";
 import "./Navbar.css";
 
 export default function Navbar() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [scrolled, setScrolled] = useState(false);
+
   const { user, logout } = useAuth();
   const { cart } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const catRef = useRef(null);
+  const accountRef = useRef(null);
+
+  const totalCartCount = (cart || []).reduce(
+    (sum, item) => sum + (item.qty || 1),
+    0
+  );
+
+  // Track scroll position so header transitions cleanly into translucent glass
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 18);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Close menus on route change
+  useEffect(() => {
+    setMobileOpen(false);
+    setCategoriesOpen(false);
+    setAccountOpen(false);
+  }, [location.pathname, location.search]);
+
+  // Close dropdowns on outside click / Escape
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (catRef.current && !catRef.current.contains(e.target)) {
+        setCategoriesOpen(false);
+      }
+      if (accountRef.current && !accountRef.current.contains(e.target)) {
+        setAccountOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setCategoriesOpen(false);
+        setAccountOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  // Lock body scroll when mobile drawer is open
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileOpen]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    const query = searchValue.trim();
+    if (query) {
+      navigate(`/shop?search=${encodeURIComponent(query)}`);
+    } else {
+      navigate("/shop");
+    }
+    setMobileOpen(false);
+  };
 
   const handleLogout = () => {
+    setMobileOpen(false);
+    setAccountOpen(false);
     logout();
-    setIsOpen(false);
-    setIsCategoryOpen(false);
-    navigate("/login");
   };
 
-  const closeAllMenus = () => {
-    setIsOpen(false);
-    setIsCategoryOpen(false);
-  };
-
-  const toggleCategoryMenu = () => setIsCategoryOpen(!isCategoryOpen);
+  const isActive = (path) =>
+    path === "/" ? location.pathname === "/" : location.pathname.startsWith(path);
 
   return (
-    <nav className="navbar">
-      <div className="navbar-container">
-        <Link to="/" className="navbar-logo" onClick={closeAllMenus}>
-          <img src="/logo.JPG" alt="WE_SELL" className="navbar-logo-img" />
-          WE_SELL
-        </Link>
+    <>
+      <header className={`site-header ${scrolled ? "scrolled" : "at-top"}`}>
+        <div className="navbar-inner">
+          <Link to="/" className="brand-link" aria-label="WE_SELL Home">
+            <img src="/logo.JPG" alt="WE_SELL" className="brand-logo-img" />
+            <span className="brand-wordmark">
+              WE<span className="brand-accent">_</span>SELL
+            </span>
+          </Link>
 
-        <button
-          className="menu-icon"
-          onClick={() => setIsOpen(!isOpen)}
-          aria-label="Toggle navigation menu"
-          aria-expanded={isOpen}
-          aria-controls="nav-menu-list"
-        >
-          <div className={isOpen ? "bar open" : "bar"}></div>
-          <div className={isOpen ? "bar open" : "bar"}></div>
-          <div className={isOpen ? "bar open" : "bar"}></div>
-        </button>
-
-        <ul id="nav-menu-list" className={isOpen ? "nav-menu active" : "nav-menu"}>
-          <li className="nav-item">
-            <Link to="/" className="nav-links" onClick={closeAllMenus}>
+          <nav className="desktop-nav" aria-label="Main navigation">
+            <Link
+              to="/"
+              className={`nav-link-btn ${isActive("/") ? "active" : ""}`}
+            >
               Home
             </Link>
-          </li>
-          <li className="nav-item">
-            <Link to="/shop" className="nav-links" onClick={closeAllMenus}>
+            <Link
+              to="/shop"
+              className={`nav-link-btn ${isActive("/shop") ? "active" : ""}`}
+            >
               Shop
             </Link>
-          </li>
-          <li className="nav-item nav-item-dropdown">
-            <span className="nav-links" onClick={toggleCategoryMenu} style={{ cursor: "pointer" }}>
-              Categories
-            </span>
-            <ul className={`dropdown-menu ${isCategoryOpen ? "show" : ""}`}>
-              <li>
-                <Link to="/shop?category=Mobiles" className="dropdown-link" onClick={closeAllMenus}>
-                  Mobiles
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Laptops" className="dropdown-link" onClick={closeAllMenus}>
-                  Laptops
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Footwear" className="dropdown-link" onClick={closeAllMenus}>
-                  Footwear
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Books" className="dropdown-link" onClick={closeAllMenus}>
-                  Books
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Home" className="dropdown-link" onClick={closeAllMenus}>
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Toys" className="dropdown-link" onClick={closeAllMenus}>
-                  Toys
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Foods" className="dropdown-link" onClick={closeAllMenus}>
-                  Foods
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Cosmetics" className="dropdown-link" onClick={closeAllMenus}>
-                  Cosmetics
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Stationery" className="dropdown-link" onClick={closeAllMenus}>
-                  Stationery
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Kids' Fashion" className="dropdown-link" onClick={closeAllMenus}>
-                  Kids' Fashion
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Bags" className="dropdown-link" onClick={closeAllMenus}>
-                  Bags
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Sports" className="dropdown-link" onClick={closeAllMenus}>
-                  Sports
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Furniture" className="dropdown-link" onClick={closeAllMenus}>
-                  Furniture
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Pet Supplies" className="dropdown-link" onClick={closeAllMenus}>
-                  Pet Supplies
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Men's Fashion" className="dropdown-link" onClick={closeAllMenus}>
-                  Men's Fashion
-                </Link>
-              </li>
-              <li>
-                <Link to="/shop?category=Women's Fashion" className="dropdown-link" onClick={closeAllMenus}>
-                  Women's Fashion
-                </Link>
-              </li>
-            </ul>
-          </li>
-          
-          {user ? (
-            <>
-              <li className="nav-item">
-                <Link to="/profile" className="nav-links" onClick={closeAllMenus}>
-                  Profile
-                </Link>
-              </li>
-              <li className="nav-item">
-                <Link to="/wishlist" className="nav-links" onClick={closeAllMenus}>
-                  Wishlist
-                </Link>
-              </li>
-              {user.role === "admin" && (
-                <li className="nav-item">
-                  <Link to="/admin" className="nav-links" onClick={closeAllMenus}>
-                    Dashboard
-                  </Link>
-                </li>
+
+            <div className="nav-dropdown" ref={catRef}>
+              <button
+                type="button"
+                className={`nav-link-btn ${categoriesOpen ? "active" : ""}`}
+                onClick={() => setCategoriesOpen((v) => !v)}
+                aria-expanded={categoriesOpen}
+                aria-haspopup="menu"
+              >
+                Categories
+                <ChevronDownIcon size={14} />
+              </button>
+
+              {categoriesOpen && (
+                <div className="categories-panel" role="menu">
+                  <div className="categories-panel-header">
+                    <span>Browse Departments</span>
+                    <Link to="/shop">View All Products</Link>
+                  </div>
+                  <div className="categories-panel-grid">
+                    {STORE_CATEGORIES.map((cat) => (
+                      <Link
+                        key={cat.name}
+                        to={`/shop?category=${encodeURIComponent(cat.name)}`}
+                        className="category-dropdown-link"
+                        role="menuitem"
+                      >
+                        <img
+                          src={cat.image}
+                          alt=""
+                          className="category-dropdown-thumb"
+                        />
+                        <span>{cat.label}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               )}
-              <li className="nav-item">
-                <button type="button" className="nav-links nav-button" onClick={handleLogout}>
-                  Logout
+            </div>
+
+            <Link
+              to="/about"
+              className={`nav-link-btn ${isActive("/about") ? "active" : ""}`}
+            >
+              About
+            </Link>
+            <Link
+              to="/contact"
+              className={`nav-link-btn ${isActive("/contact") ? "active" : ""}`}
+            >
+              Contact
+            </Link>
+          </nav>
+
+          <form
+            className="nav-search-form"
+            onSubmit={handleSearchSubmit}
+            role="search"
+          >
+            <SearchIcon size={15} className="nav-search-icon" />
+            <input
+              type="search"
+              className="nav-search-input"
+              placeholder="Search products..."
+              aria-label="Search products"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+            />
+          </form>
+
+          <div className="nav-actions">
+            <ThemeToggle />
+
+            {user && (
+              <Link
+                to="/wishlist"
+                className="nav-icon-btn desktop-wishlist-link"
+                aria-label="Wishlist"
+                title="Wishlist"
+              >
+                <HeartIcon size={19} />
+              </Link>
+            )}
+
+            <Link
+              to="/cart"
+              className="nav-icon-btn"
+              aria-label={`Shopping cart, ${totalCartCount} items`}
+              title="Cart"
+            >
+              <CartIcon size={20} />
+              {totalCartCount > 0 && (
+                <span className="cart-badge">
+                  {totalCartCount > 99 ? "99+" : totalCartCount}
+                </span>
+              )}
+            </Link>
+
+            {user ? (
+              <div className="nav-dropdown account-dropdown-wrap" ref={accountRef}>
+                <button
+                  type="button"
+                  className="account-trigger"
+                  onClick={() => setAccountOpen((v) => !v)}
+                  aria-expanded={accountOpen}
+                  aria-haspopup="menu"
+                >
+                  <span className="account-avatar">
+                    {(user.name || "U").charAt(0).toUpperCase()}
+                  </span>
+                  <span className="account-name-truncate">
+                    {user.name?.split(" ")[0] || "Account"}
+                  </span>
+                  <ChevronDownIcon size={14} />
                 </button>
-              </li>
-            </>
-          ) : (
-            <>
-              <li className="nav-item">
-                <Link to="/login" className="nav-links" onClick={closeAllMenus}>
+
+                {accountOpen && (
+                  <div className="account-dropdown-panel" role="menu">
+                    <div className="account-dropdown-header">
+                      <span className="account-dropdown-name">{user.name}</span>
+                      <span className="account-dropdown-email">{user.email}</span>
+                    </div>
+                    <Link to="/profile" className="account-dropdown-item" role="menuitem">
+                      <UserIcon size={16} /> Profile &amp; Overview
+                    </Link>
+                    <Link to="/history" className="account-dropdown-item" role="menuitem">
+                      <PackageIcon size={16} /> Order History
+                    </Link>
+                    <Link to="/wallet" className="account-dropdown-item" role="menuitem">
+                      <WalletIcon size={16} /> My Wallet
+                    </Link>
+                    <Link to="/wishlist" className="account-dropdown-item" role="menuitem">
+                      <HeartIcon size={16} /> Wishlist
+                    </Link>
+                    <Link to="/update-profile" className="account-dropdown-item" role="menuitem">
+                      <SettingsIcon size={16} /> Account Settings
+                    </Link>
+                    {user.role === "admin" && (
+                      <>
+                        <div className="account-dropdown-divider" />
+                        <Link to="/admin" className="account-dropdown-item" role="menuitem">
+                          <GridIcon size={16} /> Admin Dashboard
+                        </Link>
+                      </>
+                    )}
+                    <div className="account-dropdown-divider" />
+                    <button
+                      type="button"
+                      className="account-dropdown-item danger"
+                      onClick={handleLogout}
+                      role="menuitem"
+                    >
+                      <LogoutIcon size={16} /> Sign Out
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="auth-nav-buttons">
+                <Link to="/login" className="btn btn-ghost btn-sm nav-auth-link">
                   Login
                 </Link>
-              </li>
-              <li className="nav-item">
-                <Link to="/register" className="nav-links" onClick={closeAllMenus}>
+                <Link to="/register" className="btn btn-primary btn-sm nav-auth-cta">
                   Register
                 </Link>
-              </li>
-            </>
-          )}
-          
-          <li className="nav-item">
-            <Link to="/cart" className="nav-links cart-icon" onClick={closeAllMenus}>
-              Cart ({cart?.length || 0})
-            </Link>
-          </li>
-        </ul>
-      </div>
-    </nav>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="mobile-menu-trigger"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+            >
+              <MenuIcon size={20} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          className="mobile-drawer-overlay"
+          onClick={() => setMobileOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-drawer-header">
+              <Link to="/" className="brand-link">
+                <img src="/logo.JPG" alt="WE_SELL" className="brand-logo-img" />
+                <span>WE_SELL</span>
+              </Link>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation menu"
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSearchSubmit}
+              style={{ position: "relative", marginBottom: "0.75rem" }}
+            >
+              <SearchIcon size={16} className="nav-search-icon" />
+              <input
+                type="search"
+                className="nav-search-input"
+                placeholder="Search products..."
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+              />
+            </form>
+
+            <div className="mobile-drawer-section">
+              <Link to="/" className="mobile-drawer-link">Home</Link>
+              <Link to="/shop" className="mobile-drawer-link">Shop All Products</Link>
+              <Link to="/cart" className="mobile-drawer-link">
+                <CartIcon size={17} /> Cart ({totalCartCount})
+              </Link>
+              <Link to="/about" className="mobile-drawer-link">About</Link>
+              <Link to="/careers" className="mobile-drawer-link">Careers</Link>
+              <Link to="/contact" className="mobile-drawer-link">Contact</Link>
+            </div>
+
+            <div className="mobile-drawer-section">
+              <div className="mobile-drawer-label">Account</div>
+              {user ? (
+                <>
+                  <Link to="/profile" className="mobile-drawer-link">
+                    <UserIcon size={17} /> Profile
+                  </Link>
+                  <Link to="/history" className="mobile-drawer-link">
+                    <PackageIcon size={17} /> Order History
+                  </Link>
+                  <Link to="/wallet" className="mobile-drawer-link">
+                    <WalletIcon size={17} /> My Wallet
+                  </Link>
+                  <Link to="/wishlist" className="mobile-drawer-link">
+                    <HeartIcon size={17} /> Wishlist
+                  </Link>
+                  {user.role === "admin" && (
+                    <Link to="/admin" className="mobile-drawer-link">
+                      <GridIcon size={17} /> Admin Dashboard
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    className="mobile-drawer-link"
+                    style={{ color: "var(--danger)" }}
+                    onClick={handleLogout}
+                  >
+                    <LogoutIcon size={17} /> Sign Out
+                  </button>
+                </>
+              ) : (
+                <div style={{ display: "flex", gap: "0.5rem", padding: "0.25rem 0.5rem" }}>
+                  <Link to="/login" className="btn btn-secondary btn-block">Login</Link>
+                  <Link to="/register" className="btn btn-primary btn-block">Register</Link>
+                </div>
+              )}
+            </div>
+
+            <div className="mobile-drawer-section" style={{ borderBottom: "none" }}>
+              <div className="mobile-drawer-label">Categories</div>
+              <div className="mobile-categories-grid">
+                {STORE_CATEGORIES.map((cat) => (
+                  <Link
+                    key={cat.name}
+                    to={`/shop?category=${encodeURIComponent(cat.name)}`}
+                  >
+                    {cat.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

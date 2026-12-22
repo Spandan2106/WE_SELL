@@ -1,83 +1,119 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { useCart } from "../context/CartContext";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import AccountLayout from "../components/AccountLayout";
+import ProductCard from "../components/ProductCard";
+import { ProductCardSkeleton } from "../components/Skeleton";
+import { API_URL } from "../config/api";
+import { HeartIcon, LockIcon, TrashIcon } from "../components/ui/Icons";
 
 export default function Wishlist() {
   const [wishlist, setWishlist] = useState([]);
-  const { addToCart } = useCart();
   const [loading, setLoading] = useState(true);
-
-  const API_URL = (import.meta.env.VITE_API_URL || "https://ecom-api-paxi.onrender.com").replace(/\/$/, "");
+  const [error, setError] = useState("");
+  const token = localStorage.getItem("token");
 
   useEffect(() => {
     const fetchWishlist = async () => {
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
-        const token = localStorage.getItem("token");
-        if (!token) return;
-        
         const config = { headers: { Authorization: `Bearer ${token}` } };
         const { data } = await axios.get(`${API_URL}/api/auth/wishlist`, config);
-        setWishlist(data);
-      } catch (error) {
-        console.error("Error fetching wishlist:", error);
+        setWishlist(Array.isArray(data) ? data.filter(Boolean) : []);
+      } catch (err) {
+        setError(err.response?.data?.message || "Failed to load wishlist.");
       } finally {
         setLoading(false);
       }
     };
     fetchWishlist();
-  }, []);
+  }, [token]);
 
   const removeFromWishlist = async (productId) => {
     try {
-      const token = localStorage.getItem("token");
       const config = { headers: { Authorization: `Bearer ${token}` } };
       const { data } = await axios.put(`${API_URL}/api/auth/wishlist`, { productId }, config);
-      setWishlist(data);
+      setWishlist(Array.isArray(data) ? data.filter(Boolean) : []);
       toast.success("Removed from wishlist");
-    } catch (error) {
-      console.error("Error removing from wishlist:", error);
-      if (error.response?.status === 401) {
-        toast.error("Session expired. Please logout and login again.");
+    } catch (err) {
+      if (err.response?.status === 401) {
+        toast.error("Session expired. Please sign in again.");
       } else {
-        toast.error(error.response?.data?.message || "Error removing from wishlist");
+        toast.error(err.response?.data?.message || "Error removing from wishlist");
       }
     }
   };
 
-  if (loading) return <div className="container">Loading...</div>;
+  if (!token) {
+    return (
+      <div className="container">
+        <div className="state-card">
+          <div className="state-icon"><LockIcon size={24} /></div>
+          <h2>Sign in to view your wishlist</h2>
+          <p>Save your favorite products to revisit them anytime.</p>
+          <Link to="/login" className="btn btn-primary">Sign In</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="container">
-      <h1>My Wishlist</h1>
-      {wishlist.length === 0 ? (
-        <p>Your wishlist is empty. <Link to="/shop">Go Shopping</Link></p>
+    <AccountLayout>
+      <div className="page-header">
+        <div>
+          <h1>My Wishlist</h1>
+          <p>
+            {wishlist.length === 0
+              ? "Products you save for later appear here."
+              : `${wishlist.length} saved ${wishlist.length === 1 ? "item" : "items"}`}
+          </p>
+        </div>
+        <Link to="/shop" className="btn btn-secondary btn-sm">
+          Explore Shop
+        </Link>
+      </div>
+
+      {loading ? (
+        <div className="product-grid">
+          <ProductCardSkeleton />
+          <ProductCardSkeleton />
+          <ProductCardSkeleton />
+        </div>
+      ) : error ? (
+        <div className="auth-alert error">{error}</div>
+      ) : wishlist.length === 0 ? (
+        <div className="state-card" style={{ marginTop: "1rem" }}>
+          <div className="state-icon"><HeartIcon size={24} /></div>
+          <h2>Your wishlist is empty</h2>
+          <p>Browse our catalog and tap the wishlist button on any product you like.</p>
+          <Link to="/shop" className="btn btn-primary">Go Shopping</Link>
+        </div>
       ) : (
         <div className="product-grid">
           {wishlist.map((product) => (
-            product && (
-              <div key={product._id} className="product-card">
-                <Link to={`/product/${product._id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
-                  <img src={product.imageUrl} alt={product.name} className="product-image" />
-                  <h3>{product.name}</h3>
-                </Link>
-                <p>₹{product.price}</p>
-                <button onClick={() => {
-                  addToCart(product);
-                  toast.success("Added to cart");
-                }}>Add to Cart</button>
-                <button 
-                  onClick={() => removeFromWishlist(product._id)} 
-                  style={{ backgroundColor: "#ef4444", marginTop: "10px", marginLeft: "10px" }}
+            <ProductCard
+              key={product._id}
+              product={product}
+              extraAction={
+                <button
+                  type="button"
+                  className="btn btn-danger-outline btn-sm"
+                  onClick={() => removeFromWishlist(product._id)}
+                  aria-label={`Remove ${product.name} from wishlist`}
+                  title="Remove from wishlist"
+                  style={{ padding: "0.48rem 0.6rem" }}
                 >
-                  Remove
+                  <TrashIcon size={14} />
                 </button>
-              </div>
-            )
+              }
+            />
           ))}
         </div>
       )}
-    </div>
+    </AccountLayout>
   );
 }
